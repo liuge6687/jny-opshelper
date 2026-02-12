@@ -27,6 +27,7 @@ def test_nodes_route_handles_k8s_error(client, seed_users, monkeypatch):
 def test_pods_route_renders_items(client, seed_users, monkeypatch):
     _login(client, seed_users['viewer']['username'], seed_users['viewer']['password'])
 
+    monkeypatch.setattr(k8s_routes, 'list_namespaces', lambda: ['default', 'dev'])
     monkeypatch.setattr(
         k8s_routes,
         'list_pods',
@@ -37,7 +38,8 @@ def test_pods_route_renders_items(client, seed_users, monkeypatch):
     assert response.status_code == 200
     assert b'pod-a' in response.data
     assert b'Running' in response.data
-    assert b'value="dev"' in response.data
+    assert b'<select name="ns"' in response.data
+    assert b'<option value="dev" selected>' in response.data
 
 
 def test_create_pod_calls_client(client, seed_users, monkeypatch):
@@ -93,4 +95,46 @@ def test_update_configmap_parses_data(client, seed_users, monkeypatch):
         'ns': 'dev',
         'name': 'app-conf',
         'data': {'LOG_LEVEL': 'debug', 'TZ': 'Asia/Shanghai'},
+    }
+
+
+def test_update_service_parses_comma_selector(client, seed_users, monkeypatch):
+    _login(client, seed_users['admin']['username'], seed_users['admin']['password'])
+    captured = {}
+
+    def fake_update(ns, name, selector, port, target_port, service_type):
+        captured.update(
+            {
+                'ns': ns,
+                'name': name,
+                'selector': selector,
+                'port': port,
+                'target_port': target_port,
+                'service_type': service_type,
+            }
+        )
+
+    monkeypatch.setattr(k8s_routes, 'update_service', fake_update)
+
+    response = client.post(
+        '/k8s/services/update',
+        data={
+            'ns': 'dev',
+            'name': 'svc-web',
+            'selector': 'app=web, tier=frontend',
+            'port': '80',
+            'target_port': 'http',
+            'service_type': 'ClusterIP',
+        },
+        follow_redirects=False,
+    )
+
+    assert response.status_code == 302
+    assert captured == {
+        'ns': 'dev',
+        'name': 'svc-web',
+        'selector': {'app': 'web', 'tier': 'frontend'},
+        'port': 80,
+        'target_port': 'http',
+        'service_type': 'ClusterIP',
     }

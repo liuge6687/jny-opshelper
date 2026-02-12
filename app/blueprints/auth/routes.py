@@ -1,4 +1,4 @@
-from datetime import datetime, UTC
+from datetime import datetime, timezone
 from flask import render_template, request, redirect, url_for, flash
 from flask_login import login_user, logout_user, login_required
 from . import bp
@@ -16,7 +16,7 @@ def login():
         if not user or not verify_password(password, user.password_hash):
             flash('Invalid username or password', 'danger')
             return render_template('auth/login.html')
-        user.last_login = datetime.now(UTC)
+        user.last_login = datetime.now(timezone.utc)
         db.session.commit()
         login_user(user)
         return redirect(url_for('dashboard.index'))

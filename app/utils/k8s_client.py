@@ -63,7 +63,12 @@ def _safe_call(action):
         return action()
     except ApiException as exc:
         reason = exc.reason or 'Unknown'
-        raise K8sClientError(f'Kubernetes API error: {exc.status} {reason}') from exc
+        detail = ''
+        if getattr(exc, 'body', None):
+            body_text = str(exc.body).strip()
+            if body_text:
+                detail = f' | details: {body_text[:400]}'
+        raise K8sClientError(f'Kubernetes API error: {exc.status} {reason}{detail}') from exc
     except K8sClientError:
         raise
     except Exception as exc:
@@ -93,6 +98,16 @@ def list_nodes():
         v1 = client.CoreV1Api()
         nodes = v1.list_node().items
         return [{'name': n.metadata.name, 'status': _node_status(n)} for n in nodes]
+
+    return _safe_call(_fetch)
+
+
+def list_namespaces():
+    def _fetch():
+        v1 = client.CoreV1Api()
+        items = v1.list_namespace().items
+        names = [ns.metadata.name for ns in items if ns.metadata and ns.metadata.name]
+        return sorted(set(names))
 
     return _safe_call(_fetch)
 
@@ -190,7 +205,7 @@ def create_service(namespace, name, selector, port, target_port, service_type='C
                 ports=[
                     client.V1ServicePort(
                         port=int(port),
-                        target_port=int(target_port),
+                        target_port=target_port,
                         protocol='TCP',
                     )
                 ],
@@ -211,7 +226,7 @@ def update_service(namespace, name, selector, port, target_port, service_type='C
                 'ports': [
                     {
                         'port': int(port),
-                        'targetPort': int(target_port),
+                        'targetPort': target_port,
                         'protocol': 'TCP',
                     }
                 ],

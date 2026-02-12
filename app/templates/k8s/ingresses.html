@@ -3,7 +3,13 @@
 <h3>Ingress 列表（命名空间：{{ ns }}）</h3>
 
 <form class="row g-2 mb-3" method="get">
-  <div class="col-md-4"><input name="ns" class="form-control" value="{{ ns }}" placeholder="命名空间"></div>
+  <div class="col-md-4">
+    <select name="ns" class="form-select">
+      {% for namespace in namespaces %}
+        <option value="{{ namespace }}" {% if namespace == ns %}selected{% endif %}>{{ namespace }}</option>
+      {% endfor %}
+    </select>
+  </div>
   <div class="col-md-2"><button class="btn btn-outline-secondary" type="submit">切换命名空间</button></div>
 </form>
 

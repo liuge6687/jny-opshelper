@@ -4,6 +4,7 @@ from . import bp
 from ...utils.k8s_client import (
     K8sClientError,
     list_nodes,
+    list_namespaces,
     list_pods,
     create_pod,
     update_pod_image,
@@ -32,10 +33,12 @@ def _clean_namespace(value):
 
 def _parse_kv_lines(raw, field_name):
     result = {}
-    for idx, line in enumerate((raw or '').splitlines(), start=1):
-        item = line.strip()
-        if not item:
-            continue
+    entries = []
+    for line in (raw or '').splitlines():
+        parts = [p.strip() for p in line.split(',') if p.strip()]
+        entries.extend(parts if parts else [line.strip()])
+
+    for idx, item in enumerate([e for e in entries if e], start=1):
         if '=' not in item:
             raise ValueError(f'{field_name} line {idx} is invalid, expected key=value.')
         key, val = item.split('=', 1)
@@ -54,6 +57,15 @@ def _load_items(loader, *args):
         return []
 
 
+def _namespace_context(selected_ns):
+    namespaces = _load_items(list_namespaces)
+    if not namespaces:
+        return [selected_ns]
+    if selected_ns not in namespaces:
+        return [selected_ns] + namespaces
+    return namespaces
+
+
 @bp.route('/nodes')
 @login_required
 def nodes():
@@ -66,7 +78,7 @@ def nodes():
 def pods():
     ns = _clean_namespace(request.args.get('ns', _default_ns()))
     items = _load_items(list_pods, ns)
-    return render_template('k8s/pods.html', items=items, ns=ns)
+    return render_template('k8s/pods.html', items=items, ns=ns, namespaces=_namespace_context(ns))
 
 
 @bp.route('/pods/create', methods=['POST'])
@@ -133,7 +145,7 @@ def delete_pod_action():
 def services():
     ns = _clean_namespace(request.args.get('ns', _default_ns()))
     items = _load_items(list_services, ns)
-    return render_template('k8s/services.html', items=items, ns=ns)
+    return render_template('k8s/services.html', items=items, ns=ns, namespaces=_namespace_context(ns))
 
 
 @bp.route('/services/create', methods=['POST'])
@@ -146,7 +158,8 @@ def create_service_action():
 
     try:
         port = int(request.form.get('port', '80'))
-        target_port = int(request.form.get('target_port', '80'))
+        target_port_raw = (request.form.get('target_port') or '80').strip()
+        target_port = int(target_port_raw) if target_port_raw.isdigit() else target_port_raw
     except ValueError:
         flash('Port values must be numbers.', 'warning')
         return redirect(url_for('k8s.services', ns=ns))
@@ -174,7 +187,8 @@ def update_service_action():
 
     try:
         port = int(request.form.get('port', '80'))
-        target_port = int(request.form.get('target_port', '80'))
+        target_port_raw = (request.form.get('target_port') or '80').strip()
+        target_port = int(target_port_raw) if target_port_raw.isdigit() else target_port_raw
     except ValueError:
         flash('Port values must be numbers.', 'warning')
         return redirect(url_for('k8s.services', ns=ns))
@@ -215,7 +229,7 @@ def delete_service_action():
 def configmaps():
     ns = _clean_namespace(request.args.get('ns', _default_ns()))
     items = _load_items(list_configmaps, ns)
-    return render_template('k8s/configmaps.html', items=items, ns=ns)
+    return render_template('k8s/configmaps.html', items=items, ns=ns, namespaces=_namespace_context(ns))
 
 
 @bp.route('/configmaps/create', methods=['POST'])
@@ -279,4 +293,4 @@ def delete_configmap_action():
 def ingresses():
     ns = _clean_namespace(request.args.get('ns', _default_ns()))
     items = _load_items(list_ingresses, ns)
-    return render_template('k8s/ingresses.html', items=items, ns=ns)
+    return render_template('k8s/ingresses.html', items=items, ns=ns, namespaces=_namespace_context(ns))
