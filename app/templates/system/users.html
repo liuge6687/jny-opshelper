@@ -1,0 +1,24 @@
+{% extends "base.html" %}
+{% block content %}
+<h3>用户管理</h3>
+<p class="text-muted">当前展示系统用户基础信息，后续可扩展为用户增删改查。</p>
+
+<div class="card p-3 scroll-panel">
+  <table class="table table-sm table-striped align-middle mb-0">
+    <thead>
+      <tr><th>用户名</th><th>UID</th><th>GID</th><th>家目录</th><th>Shell</th></tr>
+    </thead>
+    <tbody>
+    {% for item in items %}
+      <tr>
+        <td>{{ item.username }}</td>
+        <td>{{ item.uid }}</td>
+        <td>{{ item.gid }}</td>
+        <td><code>{{ item.home }}</code></td>
+        <td><code>{{ item.shell }}</code></td>
+      </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+</div>
+{% endblock %}

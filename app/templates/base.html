@@ -3,49 +3,76 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>运维助手</title>
+  <title>运维辅助平台</title>
   <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/css/bootstrap.min.css" rel="stylesheet">
   <link href="{{ url_for('static', filename='css/app.css') }}" rel="stylesheet">
 </head>
 <body>
-<nav class="navbar navbar-expand-lg navbar-dark bg-dark">
+<nav class="navbar navbar-dark bg-dark">
   <div class="container-fluid">
-    <a class="navbar-brand" href="{{ url_for('dashboard.index') }}">运维助手</a>
-    <div class="collapse navbar-collapse">
-      {% if current_user.is_authenticated %}
-      <ul class="navbar-nav me-auto">
-        <li class="nav-item"><a class="nav-link" href="{{ url_for('dashboard.index') }}">仪表盘</a></li>
-        <li class="nav-item"><a class="nav-link" href="{{ url_for('monitor.index') }}">系统监控</a></li>
-        <li class="nav-item"><a class="nav-link" href="{{ url_for('k8s.nodes') }}">K8s 节点</a></li>
-        <li class="nav-item"><a class="nav-link" href="{{ url_for('k8s.pods') }}">Pod</a></li>
-        <li class="nav-item"><a class="nav-link" href="{{ url_for('k8s.services') }}">Service</a></li>
-        <li class="nav-item"><a class="nav-link" href="{{ url_for('k8s.configmaps') }}">ConfigMap</a></li>
-        <li class="nav-item"><a class="nav-link" href="{{ url_for('k8s.ingresses') }}">Ingress</a></li>
-        <li class="nav-item"><a class="nav-link" href="{{ url_for('terminal.index') }}">Web 终端</a></li>
-        <li class="nav-item"><a class="nav-link" href="{{ url_for('audit.index') }}">审计日志</a></li>
-      </ul>
-      <ul class="navbar-nav">
-        <li class="nav-item"><a class="nav-link" href="{{ url_for('auth.logout') }}">退出登录</a></li>
-      </ul>
-      {% else %}
-      <ul class="navbar-nav ms-auto">
-        <li class="nav-item"><a class="nav-link" href="{{ url_for('auth.login') }}">登录</a></li>
-        <li class="nav-item"><a class="nav-link" href="{{ url_for('auth.register') }}">注册</a></li>
-      </ul>
-      {% endif %}
-    </div>
+    <a class="navbar-brand" href="{{ url_for('dashboard.index') }}">运维辅助平台</a>
+    {% if current_user.is_authenticated %}
+      <div class="d-flex align-items-center gap-3 text-light">
+        <span>{{ current_user.username }} ({{ current_user.role }})</span>
+        <a class="btn btn-sm btn-outline-light" href="{{ url_for('auth.logout') }}">退出登录</a>
+      </div>
+    {% endif %}
   </div>
 </nav>
+
+{% if current_user.is_authenticated %}
+<div class="container-fluid">
+  <div class="row">
+    <aside class="col-12 col-md-3 col-lg-2 sidebar py-3">
+      <div class="sidebar-group">
+        <div class="sidebar-title">服务器管理</div>
+        <a class="sidebar-link" href="{{ url_for('system.filesystem') }}">文件系统组成</a>
+        <a class="sidebar-link" href="{{ url_for('system.users') }}">用户管理</a>
+      </div>
+
+      <div class="sidebar-group">
+        <div class="sidebar-title">Docker 管理</div>
+        <a class="sidebar-link" href="{{ url_for('docker.containers') }}">容器列表</a>
+        <a class="sidebar-link" href="{{ url_for('docker.images') }}">镜像列表</a>
+      </div>
+
+      <div class="sidebar-group">
+        <div class="sidebar-title">Kubernetes 管理</div>
+        <a class="sidebar-link" href="{{ url_for('k8s.nodes') }}">节点</a>
+        <a class="sidebar-link" href="{{ url_for('k8s.pods') }}">Pods</a>
+        <a class="sidebar-link" href="{{ url_for('k8s.services') }}">Services</a>
+        <a class="sidebar-link" href="{{ url_for('k8s.configmaps') }}">ConfigMaps</a>
+        <a class="sidebar-link" href="{{ url_for('k8s.ingresses') }}">Ingresses</a>
+      </div>
+
+      <div class="sidebar-group">
+        <div class="sidebar-title">审计日志</div>
+        <a class="sidebar-link" href="{{ url_for('audit.index') }}">日志记录</a>
+      </div>
+    </aside>
+    <main class="col-12 col-md-9 col-lg-10 py-3 main-area">
+{% else %}
 <div class="container mt-4">
-  {% with messages = get_flashed_messages(with_categories=true) %}
-    {% if messages %}
-      {% for category, msg in messages %}
-        <div class="alert alert-{{ category }}">{{ msg }}</div>
-      {% endfor %}
-    {% endif %}
-  {% endwith %}
-  {% block content %}{% endblock %}
+{% endif %}
+
+{% with messages = get_flashed_messages(with_categories=true) %}
+  {% if messages %}
+    {% for category, msg in messages %}
+      <div class="alert alert-{{ category }}">{{ msg }}</div>
+    {% endfor %}
+  {% endif %}
+{% endwith %}
+
+{% block content %}{% endblock %}
+
+{% if current_user.is_authenticated %}
+    </main>
+  </div>
 </div>
+{% else %}
+</div>
+{% endif %}
+
 <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/js/bootstrap.bundle.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
 <script src="{{ url_for('static', filename='js/app.js') }}"></script>

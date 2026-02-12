@@ -1,44 +1,31 @@
 {% extends "base.html" %}
 {% block content %}
-<h3>仪表盘</h3>
-<p>这里展示运维总览和常用入口；实时资源曲线请前往“系统监控”。</p>
+<h3>平台总览</h3>
+<p>当前页面提供平台状态摘要。资源曲线监控请使用系统监控模块。</p>
 
-<div class="row g-3 mb-4">
+<div class="row g-3" id="dashboard-overview">
   <div class="col-md-4">
     <div class="card p-3 h-100">
-      <h6 class="mb-3">登录信息</h6>
-      <div class="mb-1"><strong>用户：</strong>{{ current_user.username }}</div>
-      <div class="mb-1"><strong>角色：</strong>{{ current_user.role }}</div>
+      <h6 class="mb-3">当前用户</h6>
+      <div><strong>用户名：</strong>{{ current_user.username }}</div>
+      <div><strong>角色：</strong>{{ current_user.role }}</div>
       <div><strong>最近登录：</strong>{{ current_user.last_login or '-' }}</div>
     </div>
   </div>
   <div class="col-md-4">
     <div class="card p-3 h-100">
-      <h6 class="mb-3">集群配置</h6>
-      <div class="mb-1"><strong>API Server：</strong>{{ config.K8S_API_SERVER or '本地 kubeconfig / 集群内配置' }}</div>
+      <h6 class="mb-3">Kubernetes 连接</h6>
+      <div><strong>API Server：</strong>{{ config.K8S_API_SERVER or '使用本地配置' }}</div>
       <div><strong>默认命名空间：</strong>{{ config.K8S_DEFAULT_NAMESPACE }}</div>
     </div>
   </div>
   <div class="col-md-4">
     <div class="card p-3 h-100">
-      <h6 class="mb-3">值班建议</h6>
-      <div class="mb-1">1. 先看系统监控确认主机压力。</div>
-      <div class="mb-1">2. 再到 K8s 页面按命名空间处理资源。</div>
-      <div>3. 变更后到审计日志复核操作记录。</div>
+      <h6 class="mb-3">操作建议</h6>
+      <div>1. 从左侧导航进入目标模块。</div>
+      <div>2. 资源查询和变更后查看审计日志。</div>
+      <div>3. 异常时优先检查集群连接和权限。</div>
     </div>
-  </div>
-</div>
-
-<div class="card p-3" id="quick-links">
-  <h6 class="mb-3">快捷入口</h6>
-  <div class="d-flex flex-wrap gap-2">
-    <a class="btn btn-outline-primary" href="{{ url_for('monitor.index') }}">系统监控</a>
-    <a class="btn btn-outline-primary" href="{{ url_for('k8s.nodes') }}">K8s 节点</a>
-    <a class="btn btn-outline-primary" href="{{ url_for('k8s.pods') }}">Pod 管理</a>
-    <a class="btn btn-outline-primary" href="{{ url_for('k8s.services') }}">Service 管理</a>
-    <a class="btn btn-outline-primary" href="{{ url_for('k8s.configmaps') }}">ConfigMap 管理</a>
-    <a class="btn btn-outline-primary" href="{{ url_for('terminal.index') }}">Web 终端</a>
-    <a class="btn btn-outline-primary" href="{{ url_for('audit.index') }}">审计日志</a>
   </div>
 </div>
 {% endblock %}

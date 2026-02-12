@@ -1,30 +1,32 @@
 {% extends "base.html" %}
 {% block content %}
 <h3>审计日志</h3>
-<table class="table table-sm table-striped">
-  <thead>
-    <tr>
-      <th>时间</th>
-      <th>用户 ID</th>
-      <th>动作</th>
-      <th>目标</th>
-      <th>结果</th>
-      <th>来源 IP</th>
-      <th>详情</th>
-    </tr>
-  </thead>
-  <tbody>
-  {% for log in logs %}
-    <tr>
-      <td>{{ log.created_at }}</td>
-      <td>{{ log.user_id }}</td>
-      <td>{{ log.action }}</td>
-      <td>{{ log.target }}</td>
-      <td>{{ log.result }}</td>
-      <td>{{ log.ip }}</td>
-      <td>{{ log.detail }}</td>
-    </tr>
-  {% endfor %}
-  </tbody>
-</table>
+<div class="card p-3 scroll-panel">
+  <table class="table table-sm table-striped mb-0">
+    <thead>
+      <tr>
+        <th>时间</th>
+        <th>用户 ID</th>
+        <th>动作</th>
+        <th>目标</th>
+        <th>结果</th>
+        <th>来源 IP</th>
+        <th>详情</th>
+      </tr>
+    </thead>
+    <tbody>
+    {% for log in logs %}
+      <tr>
+        <td>{{ log.created_at }}</td>
+        <td>{{ log.user_id }}</td>
+        <td>{{ log.action }}</td>
+        <td>{{ log.target }}</td>
+        <td>{{ log.result }}</td>
+        <td>{{ log.ip }}</td>
+        <td>{{ log.detail }}</td>
+      </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+</div>
 {% endblock %}

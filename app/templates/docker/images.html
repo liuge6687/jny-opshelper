@@ -1,0 +1,24 @@
+{% extends "base.html" %}
+{% block content %}
+<h3>镜像列表</h3>
+<p class="text-muted">展示 `docker images` 结果。</p>
+
+<div class="card p-3 scroll-panel">
+  <table class="table table-sm table-striped align-middle mb-0">
+    <thead>
+      <tr><th>仓库</th><th>标签</th><th>镜像 ID</th><th>大小</th><th>创建时间</th></tr>
+    </thead>
+    <tbody>
+    {% for item in items %}
+      <tr>
+        <td>{{ item.repository }}</td>
+        <td>{{ item.tag }}</td>
+        <td><code>{{ item.id }}</code></td>
+        <td>{{ item.size }}</td>
+        <td>{{ item.created }}</td>
+      </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+</div>
+{% endblock %}

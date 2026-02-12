@@ -18,6 +18,8 @@ def create_app(test_config=None):
 
     from .blueprints.auth.routes import bp as auth_bp
     from .blueprints.dashboard.routes import bp as dashboard_bp
+    from .blueprints.system.routes import bp as system_bp
+    from .blueprints.docker.routes import bp as docker_bp
     from .blueprints.monitor.routes import bp as monitor_bp
     from .blueprints.k8s.routes import bp as k8s_bp
     from .blueprints.terminal.routes import bp as terminal_bp
@@ -25,6 +27,8 @@ def create_app(test_config=None):
 
     app.register_blueprint(auth_bp)
     app.register_blueprint(dashboard_bp)
+    app.register_blueprint(system_bp)
+    app.register_blueprint(docker_bp)
     app.register_blueprint(monitor_bp)
     app.register_blueprint(k8s_bp)
     app.register_blueprint(terminal_bp)

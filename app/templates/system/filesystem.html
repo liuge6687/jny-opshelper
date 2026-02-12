@@ -1,0 +1,22 @@
+{% extends "base.html" %}
+{% block content %}
+<h3>文件系统组成</h3>
+<p class="text-muted">用于帮助值班同学快速理解 Linux 目录用途。</p>
+
+<div class="card p-3 scroll-panel">
+  <table class="table table-sm table-striped align-middle mb-0">
+    <thead>
+      <tr><th>目录</th><th>说明</th><th>常见内容</th></tr>
+    </thead>
+    <tbody>
+    {% for item in items %}
+      <tr>
+        <td><code>{{ item.path }}</code></td>
+        <td>{{ item.purpose }}</td>
+        <td>{{ item.examples }}</td>
+      </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+</div>
+{% endblock %}

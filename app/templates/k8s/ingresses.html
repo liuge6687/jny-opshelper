@@ -13,12 +13,14 @@
   <div class="col-md-2"><button class="btn btn-outline-secondary" type="submit">切换命名空间</button></div>
 </form>
 
-<table class="table table-striped">
-  <thead><tr><th>名称</th><th>规则</th></tr></thead>
-  <tbody>
-  {% for item in items %}
-    <tr><td>{{ item.name }}</td><td>{{ item.rules|join(', ') }}</td></tr>
-  {% endfor %}
-  </tbody>
-</table>
+<div class="card p-3 scroll-panel">
+  <table class="table table-striped mb-0">
+    <thead><tr><th>名称</th><th>规则</th></tr></thead>
+    <tbody>
+    {% for item in items %}
+      <tr><td>{{ item.name }}</td><td>{{ item.rules|join(', ') }}</td></tr>
+    {% endfor %}
+    </tbody>
+  </table>
+</div>
 {% endblock %}

@@ -18,9 +18,9 @@
   <form method="post" action="{{ url_for('k8s.create_service_action') }}" class="row g-2">
     <input type="hidden" name="ns" value="{{ ns }}">
     <div class="col-md-2"><input name="name" class="form-control" placeholder="Service 名称" required></div>
-    <div class="col-md-3"><textarea name="selector" class="form-control" rows="2" placeholder="Selector，每行 key=value"></textarea></div>
+    <div class="col-md-3"><textarea name="selector" class="form-control" rows="2" placeholder="Selector，每行或逗号分隔 key=value"></textarea></div>
     <div class="col-md-2"><input name="port" class="form-control" placeholder="端口" value="80" required></div>
-    <div class="col-md-2"><input name="target_port" class="form-control" placeholder="目标端口" value="80" required></div>
+    <div class="col-md-2"><input name="target_port" class="form-control" placeholder="目标端口（可填命名端口）" value="80" required></div>
     <div class="col-md-2">
       <select name="service_type" class="form-select">
         <option value="ClusterIP">ClusterIP</option>
@@ -32,39 +32,41 @@
   </form>
 </div>
 
-<table class="table table-striped align-middle">
-  <thead><tr><th>名称</th><th>类型</th><th>Selector</th><th>端口</th><th>操作</th></tr></thead>
-  <tbody>
-  {% for item in items %}
-    <tr>
-      <td>{{ item.name }}</td>
-      <td>{{ item.type }}</td>
-      <td>{{ item.selector_text }}</td>
-      <td>{{ item.ports_text }}</td>
-      <td>
-        <form method="post" action="{{ url_for('k8s.update_service_action') }}" class="row g-2 mb-2">
-          <input type="hidden" name="ns" value="{{ ns }}">
-          <input type="hidden" name="name" value="{{ item.name }}">
-          <div class="col-md-12"><textarea name="selector" class="form-control form-control-sm" rows="2">{{ item.selector_text }}</textarea></div>
-          <div class="col-md-4"><input name="port" class="form-control form-control-sm" value="{{ item.port }}" required></div>
-          <div class="col-md-4"><input name="target_port" class="form-control form-control-sm" value="{{ item.target_port }}" required></div>
-          <div class="col-md-4">
-            <select name="service_type" class="form-select form-select-sm">
-              <option value="ClusterIP" {% if item.type == 'ClusterIP' %}selected{% endif %}>ClusterIP</option>
-              <option value="NodePort" {% if item.type == 'NodePort' %}selected{% endif %}>NodePort</option>
-              <option value="LoadBalancer" {% if item.type == 'LoadBalancer' %}selected{% endif %}>LoadBalancer</option>
-            </select>
-          </div>
-          <div class="col-md-12"><button class="btn btn-sm btn-outline-primary" type="submit">更新</button></div>
-        </form>
-        <form method="post" action="{{ url_for('k8s.delete_service_action') }}">
-          <input type="hidden" name="ns" value="{{ ns }}">
-          <input type="hidden" name="name" value="{{ item.name }}">
-          <button class="btn btn-sm btn-outline-danger" type="submit" onclick="return confirm('确认删除该 Service 吗？')">删除</button>
-        </form>
-      </td>
-    </tr>
-  {% endfor %}
-  </tbody>
-</table>
+<div class="card p-3 scroll-panel">
+  <table class="table table-striped align-middle mb-0">
+    <thead><tr><th>名称</th><th>类型</th><th>Selector</th><th>端口</th><th>操作</th></tr></thead>
+    <tbody>
+    {% for item in items %}
+      <tr>
+        <td>{{ item.name }}</td>
+        <td>{{ item.type }}</td>
+        <td>{{ item.selector_text }}</td>
+        <td>{{ item.ports_text }}</td>
+        <td>
+          <form method="post" action="{{ url_for('k8s.update_service_action') }}" class="row g-2 mb-2">
+            <input type="hidden" name="ns" value="{{ ns }}">
+            <input type="hidden" name="name" value="{{ item.name }}">
+            <div class="col-md-12"><textarea name="selector" class="form-control form-control-sm" rows="2">{{ item.selector_text }}</textarea></div>
+            <div class="col-md-4"><input name="port" class="form-control form-control-sm" value="{{ item.port }}" required></div>
+            <div class="col-md-4"><input name="target_port" class="form-control form-control-sm" value="{{ item.target_port }}" required></div>
+            <div class="col-md-4">
+              <select name="service_type" class="form-select form-select-sm">
+                <option value="ClusterIP" {% if item.type == 'ClusterIP' %}selected{% endif %}>ClusterIP</option>
+                <option value="NodePort" {% if item.type == 'NodePort' %}selected{% endif %}>NodePort</option>
+                <option value="LoadBalancer" {% if item.type == 'LoadBalancer' %}selected{% endif %}>LoadBalancer</option>
+              </select>
+            </div>
+            <div class="col-md-12"><button class="btn btn-sm btn-outline-primary" type="submit">更新</button></div>
+          </form>
+          <form method="post" action="{{ url_for('k8s.delete_service_action') }}">
+            <input type="hidden" name="ns" value="{{ ns }}">
+            <input type="hidden" name="name" value="{{ item.name }}">
+            <button class="btn btn-sm btn-outline-danger" type="submit" onclick="return confirm('确认删除该 Service 吗？')">删除</button>
+          </form>
+        </td>
+      </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+</div>
 {% endblock %}

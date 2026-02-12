@@ -2,3 +2,44 @@ body { background: #f8f9fa; }
 pre { background: #111; color: #eee; padding: 12px; min-height: 160px; }
 .chart-container { position: relative; width: 100%; height: 300px; }
 .metric-chart { display: block; width: 100% !important; height: 100% !important; }
+
+.sidebar {
+  background: #1f2430;
+  min-height: calc(100vh - 56px);
+  border-right: 1px solid #2e3440;
+}
+
+.sidebar-group {
+  margin-bottom: 1rem;
+}
+
+.sidebar-title {
+  color: #cfd7e6;
+  font-size: 0.85rem;
+  font-weight: 700;
+  margin: 0.5rem 0;
+  padding: 0 0.5rem;
+}
+
+.sidebar-link {
+  display: block;
+  color: #e5e9f0;
+  text-decoration: none;
+  font-size: 0.92rem;
+  padding: 0.4rem 0.6rem;
+  border-radius: 0.3rem;
+}
+
+.sidebar-link:hover {
+  background: #2d3443;
+  color: #fff;
+}
+
+.main-area {
+  min-height: calc(100vh - 56px);
+}
+
+.scroll-panel {
+  max-height: 60vh;
+  overflow: auto;
+}
