@@ -5,76 +5,148 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>运维辅助平台</title>
   <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/css/bootstrap.min.css" rel="stylesheet">
+  <link href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.1/font/bootstrap-icons.css" rel="stylesheet">
   <link href="{{ url_for('static', filename='css/app.css') }}" rel="stylesheet">
 </head>
 <body>
-<nav class="navbar navbar-dark bg-dark">
-  <div class="container-fluid">
-    <a class="navbar-brand" href="{{ url_for('dashboard.index') }}">运维辅助平台</a>
+  <!-- 顶部导航栏 -->
+  <header class="top-header">
+    <div class="header-left">
+      <button class="btn-toggle-sidebar" id="toggleSidebar">
+        <i class="bi bi-list"></i>
+      </button>
+      <a class="brand" href="{{ url_for('dashboard.index') }}">
+        <i class="bi bi-hdd-stack"></i>
+        <span class="brand-text">运维辅助平台</span>
+      </a>
+    </div>
     {% if current_user.is_authenticated %}
-      <div class="d-flex align-items-center gap-3 text-light">
-        <span>{{ current_user.username }} ({{ current_user.role }})</span>
-        <a class="btn btn-sm btn-outline-light" href="{{ url_for('auth.logout') }}">退出登录</a>
+    <div class="header-right">
+      <div class="user-info">
+        <i class="bi bi-person-circle"></i>
+        <span>{{ current_user.username }}</span>
+        <span class="badge bg-secondary">{{ current_user.role }}</span>
       </div>
+      <a class="btn-logout" href="{{ url_for('auth.logout') }}" title="退出登录">
+        <i class="bi bi-box-arrow-right"></i>
+      </a>
+    </div>
+    {% endif %}
+  </header>
+
+  <div class="main-wrapper">
+    {% if current_user.is_authenticated %}
+    <!-- 左侧固定导航栏 -->
+    <aside class="sidebar" id="sidebar">
+      <nav class="sidebar-nav">
+        <div class="nav-section">
+          <div class="nav-section-title">
+            <i class="bi bi-gear"></i>
+            <span>服务器管理</span>
+          </div>
+          <a class="nav-item" href="{{ url_for('system.filesystem') }}">
+            <i class="bi bi-folder"></i>
+            <span>文件系统组成</span>
+          </a>
+          <a class="nav-item" href="{{ url_for('system.users') }}">
+            <i class="bi bi-people"></i>
+            <span>用户管理</span>
+          </a>
+        </div>
+
+        <div class="nav-section">
+          <div class="nav-section-title">
+            <i class="bi bi-docker"></i>
+            <span>Docker 管理</span>
+          </div>
+          <a class="nav-item" href="{{ url_for('docker.containers') }}">
+            <i class="bi bi-box-seam"></i>
+            <span>容器列表</span>
+          </a>
+          <a class="nav-item" href="{{ url_for('docker.images') }}">
+            <i class="bi bi-layers"></i>
+            <span>镜像列表</span>
+          </a>
+        </div>
+
+        <div class="nav-section">
+          <div class="nav-section-title">
+            <i class="bi bi-cloud"></i>
+            <span>Kubernetes 管理</span>
+          </div>
+          <a class="nav-item" href="{{ url_for('k8s.nodes') }}">
+            <i class="bi bi-diagram-3"></i>
+            <span>节点</span>
+          </a>
+          <a class="nav-item" href="{{ url_for('k8s.pods') }}">
+            <i class="bi bi-cpu"></i>
+            <span>Pods</span>
+          </a>
+          <a class="nav-item" href="{{ url_for('k8s.services') }}">
+            <i class="bi bi-network"></i>
+            <span>Services</span>
+          </a>
+          <a class="nav-item" href="{{ url_for('k8s.configmaps') }}">
+            <i class="bi bi-file-earmark-code"></i>
+            <span>ConfigMaps</span>
+          </a>
+          <a class="nav-item" href="{{ url_for('k8s.ingresses') }}">
+            <i class="bi bi-signpost-split"></i>
+            <span>Ingresses</span>
+          </a>
+        </div>
+
+        <div class="nav-section">
+          <div class="nav-section-title">
+            <i class="bi bi-journal-text"></i>
+            <span>审计日志</span>
+          </div>
+          <a class="nav-item" href="{{ url_for('audit.index') }}">
+            <i class="bi bi-clock-history"></i>
+            <span>日志记录</span>
+          </a>
+        </div>
+      </nav>
+    </aside>
+
+    <!-- 主内容区 -->
+    <main class="content-area">
+    {% else %}
+    <main class="content-area auth-content">
+    {% endif %}
+
+      <!-- 闪信提示 -->
+      {% with messages = get_flashed_messages(with_categories=true) %}
+        {% if messages %}
+        <div class="flash-messages">
+          {% for category, msg in messages %}
+          <div class="alert alert-{{ category }} alert-dismissible fade show" role="alert">
+            {{ msg }}
+            <button type="button" class="btn-close" data-bs-dismiss="alert"></button>
+          </div>
+          {% endfor %}
+        </div>
+        {% endif %}
+      {% endwith %}
+
+      <!-- 页面内容 -->
+      {% block content %}{% endblock %}
+
+    {% if current_user.is_authenticated %}
+    </main>
+    {% else %}
+    </main>
     {% endif %}
   </div>
-</nav>
 
-{% if current_user.is_authenticated %}
-<div class="container-fluid">
-  <div class="row">
-    <aside class="col-12 col-md-3 col-lg-2 sidebar py-3">
-      <div class="sidebar-group">
-        <div class="sidebar-title">服务器管理</div>
-        <a class="sidebar-link" href="{{ url_for('system.filesystem') }}">文件系统组成</a>
-        <a class="sidebar-link" href="{{ url_for('system.users') }}">用户管理</a>
-      </div>
-
-      <div class="sidebar-group">
-        <div class="sidebar-title">Docker 管理</div>
-        <a class="sidebar-link" href="{{ url_for('docker.containers') }}">容器列表</a>
-        <a class="sidebar-link" href="{{ url_for('docker.images') }}">镜像列表</a>
-      </div>
-
-      <div class="sidebar-group">
-        <div class="sidebar-title">Kubernetes 管理</div>
-        <a class="sidebar-link" href="{{ url_for('k8s.nodes') }}">节点</a>
-        <a class="sidebar-link" href="{{ url_for('k8s.pods') }}">Pods</a>
-        <a class="sidebar-link" href="{{ url_for('k8s.services') }}">Services</a>
-        <a class="sidebar-link" href="{{ url_for('k8s.configmaps') }}">ConfigMaps</a>
-        <a class="sidebar-link" href="{{ url_for('k8s.ingresses') }}">Ingresses</a>
-      </div>
-
-      <div class="sidebar-group">
-        <div class="sidebar-title">审计日志</div>
-        <a class="sidebar-link" href="{{ url_for('audit.index') }}">日志记录</a>
-      </div>
-    </aside>
-    <main class="col-12 col-md-9 col-lg-10 py-3 main-area">
-{% else %}
-<div class="container mt-4">
-{% endif %}
-
-{% with messages = get_flashed_messages(with_categories=true) %}
-  {% if messages %}
-    {% for category, msg in messages %}
-      <div class="alert alert-{{ category }}">{{ msg }}</div>
-    {% endfor %}
-  {% endif %}
-{% endwith %}
-
-{% block content %}{% endblock %}
-
-{% if current_user.is_authenticated %}
-    </main>
-  </div>
-</div>
-{% else %}
-</div>
-{% endif %}
-
-<script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/js/bootstrap.bundle.min.js"></script>
-<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
-<script src="{{ url_for('static', filename='js/app.js') }}"></script>
+  <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/js/bootstrap.bundle.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+  <script src="{{ url_for('static', filename='js/app.js') }}"></script>
+  <script>
+    // 侧边栏折叠功能
+    document.getElementById('toggleSidebar')?.addEventListener('click', function() {
+      document.body.classList.toggle('sidebar-collapsed');
+    });
+  </script>
 </body>
 </html>

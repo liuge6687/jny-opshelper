@@ -71,3 +71,21 @@ def list_images():
             }
         )
     return result
+
+
+def start_container(container_id):
+    """启动容器"""
+    _run_docker(['docker', 'start', container_id])
+    return True
+
+
+def stop_container(container_id):
+    """停止容器"""
+    _run_docker(['docker', 'stop', container_id])
+    return True
+
+
+def restart_container(container_id):
+    """重启容器"""
+    _run_docker(['docker', 'restart', container_id])
+    return True

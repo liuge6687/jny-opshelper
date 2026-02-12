@@ -1,31 +1,323 @@
 {% extends "base.html" %}
 {% block content %}
-<h3>平台总览</h3>
-<p>当前页面提供平台状态摘要。资源曲线监控请使用系统监控模块。</p>
 
-<div class="row g-3" id="dashboard-overview">
-  <div class="col-md-4">
-    <div class="card p-3 h-100">
-      <h6 class="mb-3">当前用户</h6>
-      <div><strong>用户名：</strong>{{ current_user.username }}</div>
-      <div><strong>角色：</strong>{{ current_user.role }}</div>
-      <div><strong>最近登录：</strong>{{ current_user.last_login or '-' }}</div>
-    </div>
-  </div>
-  <div class="col-md-4">
-    <div class="card p-3 h-100">
-      <h6 class="mb-3">Kubernetes 连接</h6>
-      <div><strong>API Server：</strong>{{ config.K8S_API_SERVER or '使用本地配置' }}</div>
-      <div><strong>默认命名空间：</strong>{{ config.K8S_DEFAULT_NAMESPACE }}</div>
-    </div>
-  </div>
-  <div class="col-md-4">
-    <div class="card p-3 h-100">
-      <h6 class="mb-3">操作建议</h6>
-      <div>1. 从左侧导航进入目标模块。</div>
-      <div>2. 资源查询和变更后查看审计日志。</div>
-      <div>3. 异常时优先检查集群连接和权限。</div>
+<!-- 页面标题区 -->
+<div class="page-header">
+  <div>
+    <h2 class="page-title">
+      <i class="bi bi-speedometer2"></i>
+      平台总览
+    </h2>
+    <div class="page-breadcrumb">
+      <a href="{{ url_for('dashboard.index') }}">首页</a>
+      <span>/</span>
+      <span>平台总览</span>
     </div>
   </div>
 </div>
+
+<!-- 统计卡片行 -->
+<div class="row-cards mb-4">
+  <div class="stat-card">
+    <div class="stat-icon primary">
+      <i class="bi bi-person"></i>
+    </div>
+    <div class="stat-info">
+      <h4>当前用户</h4>
+      <div class="stat-value">{{ current_user.username }}</div>
+    </div>
+  </div>
+  
+  <div class="stat-card">
+    <div class="stat-icon success">
+      <i class="bi bi-shield-check"></i>
+    </div>
+    <div class="stat-info">
+      <h4>用户角色</h4>
+      <div class="stat-value">{{ current_user.role }}</div>
+    </div>
+  </div>
+  
+  <div class="stat-card">
+    <div class="stat-icon warning">
+      <i class="bi bi-clock"></i>
+    </div>
+    <div class="stat-info">
+      <h4>最近登录</h4>
+      <div class="stat-value" style="font-size: 16px;">{{ current_user.last_login or '-' }}</div>
+    </div>
+  </div>
+  
+  <div class="stat-card">
+    <div class="stat-icon info">
+      <i class="bi bi-cloud"></i>
+    </div>
+    <div class="stat-info">
+      <h4>K8S 集群</h4>
+      <div class="stat-value" style="font-size: 16px;">{{ config.K8S_DEFAULT_NAMESPACE }}</div>
+    </div>
+  </div>
+</div>
+
+<!-- 图表区域 - 限制高度 400px -->
+<div class="row mb-4">
+  <div class="col-12">
+    <div class="card">
+      <div class="card-header">
+        <h5 class="card-title">
+          <i class="bi bi-graph-up"></i>
+          系统资源监控
+        </h5>
+        <div class="card-actions">
+          <button class="btn btn-sm btn-outline-secondary">
+            <i class="bi bi-arrow-clockwise"></i> 刷新
+          </button>
+        </div>
+      </div>
+      <div class="card-body">
+        <!-- 图表容器限制高度 400px -->
+        <div class="chart-container">
+          <canvas id="resourceChart"></canvas>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- 表格数据区域 - 支持滚动 -->
+<div class="row">
+  <div class="col-lg-6 mb-4">
+    <div class="card">
+      <div class="card-header">
+        <h5 class="card-title">
+          <i class="bi bi-box-seam"></i>
+          最近容器
+        </h5>
+        <a href="{{ url_for('docker.containers') }}" class="btn btn-sm btn-primary">
+          查看全部
+        </a>
+      </div>
+      <div class="card-body">
+        <!-- 表格容器设置 max-height 并支持滚动 -->
+        <div class="table-container table-container-sm">
+          <table class="table">
+            <thead>
+              <tr>
+                <th>容器名称</th>
+                <th>状态</th>
+                <th>镜像</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td>nginx-web</td>
+                <td><span class="badge-status running"><i class="bi bi-circle-fill"></i> 运行中</span></td>
+                <td>nginx:latest</td>
+              </tr>
+              <tr>
+                <td>mysql-db</td>
+                <td><span class="badge-status running"><i class="bi bi-circle-fill"></i> 运行中</span></td>
+                <td>mysql:8.0</td>
+              </tr>
+              <tr>
+                <td>redis-cache</td>
+                <td><span class="badge-status stopped"><i class="bi bi-circle-fill"></i> 已停止</span></td>
+                <td>redis:alpine</td>
+              </tr>
+              <tr>
+                <td>api-server</td>
+                <td><span class="badge-status running"><i class="bi bi-circle-fill"></i> 运行中</span></td>
+                <td>myapp/api:v2</td>
+              </tr>
+              <tr>
+                <td>worker-1</td>
+                <td><span class="badge-status pending"><i class="bi bi-circle-fill"></i> 启动中</span></td>
+                <td>myapp/worker:latest</td>
+              </tr>
+              <tr>
+                <td>worker-2</td>
+                <td><span class="badge-status running"><i class="bi bi-circle-fill"></i> 运行中</span></td>
+                <td>myapp/worker:latest</td>
+              </tr>
+              <tr>
+                <td>monitor</td>
+                <td><span class="badge-status running"><i class="bi bi-circle-fill"></i> 运行中</span></td>
+                <td>prom/prometheus:latest</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+  </div>
+  
+  <div class="col-lg-6 mb-4">
+    <div class="card">
+      <div class="card-header">
+        <h5 class="card-title">
+          <i class="bi bi-cpu"></i>
+          最近 Pods
+        </h5>
+        <a href="{{ url_for('k8s.pods') }}" class="btn btn-sm btn-primary">
+          查看全部
+        </a>
+      </div>
+      <div class="card-body">
+        <!-- 表格容器设置 max-height 并支持滚动 -->
+        <div class="table-container table-container-sm">
+          <table class="table">
+            <thead>
+              <tr>
+                <th>Pod 名称</th>
+                <th>状态</th>
+                <th>命名空间</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td>frontend-abc123</td>
+                <td><span class="badge-status running"><i class="bi bi-circle-fill"></i> Running</span></td>
+                <td>default</td>
+              </tr>
+              <tr>
+                <td>backend-xyz789</td>
+                <td><span class="badge-status running"><i class="bi bi-circle-fill"></i> Running</span></td>
+                <td>default</td>
+              </tr>
+              <tr>
+                <td>db-primary-0</td>
+                <td><span class="badge-status running"><i class="bi bi-circle-fill"></i> Running</span></td>
+                <td>production</td>
+              </tr>
+              <tr>
+                <td>cache-redis-0</td>
+                <td><span class="badge-status unhealthy"><i class="bi bi-circle-fill"></i> Error</span></td>
+                <td>production</td>
+              </tr>
+              <tr>
+                <td>worker-job-abc</td>
+                <td><span class="badge-status stopped"><i class="bi bi-circle-fill"></i> Succeeded</span></td>
+                <td>default</td>
+              </tr>
+              <tr>
+                <td>ingress-controller</td>
+                <td><span class="badge-status running"><i class="bi bi-circle-fill"></i> Running</span></td>
+                <td>kube-system</td>
+              </tr>
+              <tr>
+                <td>metrics-server</td>
+                <td><span class="badge-status running"><i class="bi bi-circle-fill"></i> Running</span></td>
+                <td>kube-system</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- 操作建议卡片 -->
+<div class="row">
+  <div class="col-12">
+    <div class="card">
+      <div class="card-header">
+        <h5 class="card-title">
+          <i class="bi bi-lightbulb"></i>
+          操作建议
+        </h5>
+      </div>
+      <div class="card-body">
+        <div class="row">
+          <div class="col-md-4 mb-3 mb-md-0">
+            <div class="d-flex align-items-start gap-3">
+              <div class="stat-icon primary">
+                <i class="bi bi-list-task"></i>
+              </div>
+              <div>
+                <h6 class="mb-1">模块导航</h6>
+                <p class="text-secondary mb-0" style="font-size: 13px;">从左侧导航进入目标模块进行管理操作</p>
+              </div>
+            </div>
+          </div>
+          <div class="col-md-4 mb-3 mb-md-0">
+            <div class="d-flex align-items-start gap-3">
+              <div class="stat-icon warning">
+                <i class="bi bi-journal-text"></i>
+              </div>
+              <div>
+                <h6 class="mb-1">审计追踪</h6>
+                <p class="text-secondary mb-0" style="font-size: 13px;">资源查询和变更后查看审计日志记录</p>
+              </div>
+            </div>
+          </div>
+          <div class="col-md-4">
+            <div class="d-flex align-items-start gap-3">
+              <div class="stat-icon danger">
+                <i class="bi bi-exclamation-triangle"></i>
+              </div>
+              <div>
+                <h6 class="mb-1">异常处理</h6>
+                <p class="text-secondary mb-0" style="font-size: 13px;">异常时优先检查集群连接和权限配置</p>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+  // 示例图表配置
+  document.addEventListener('DOMContentLoaded', function() {
+    const ctx = document.getElementById('resourceChart');
+    if (ctx) {
+      new Chart(ctx, {
+        type: 'line',
+        data: {
+          labels: ['00:00', '04:00', '08:00', '12:00', '16:00', '20:00', '24:00'],
+          datasets: [
+            {
+              label: 'CPU 使用率 (%)',
+              data: [25, 30, 45, 65, 55, 70, 45],
+              borderColor: '#3b82f6',
+              backgroundColor: 'rgba(59, 130, 246, 0.1)',
+              tension: 0.4,
+              fill: true
+            },
+            {
+              label: '内存使用率 (%)',
+              data: [40, 42, 48, 55, 52, 60, 58],
+              borderColor: '#10b981',
+              backgroundColor: 'rgba(16, 185, 129, 0.1)',
+              tension: 0.4,
+              fill: true
+            }
+          ]
+        },
+        options: {
+          responsive: true,
+          maintainAspectRatio: false,
+          plugins: {
+            legend: {
+              position: 'top',
+            }
+          },
+          scales: {
+            y: {
+              beginAtZero: true,
+              max: 100,
+              ticks: {
+                callback: function(value) {
+                  return value + '%';
+                }
+              }
+            }
+          }
+        }
+      });
+    }
+  });
+</script>
 {% endblock %}

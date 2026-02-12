@@ -1,24 +1,153 @@
 {% extends "base.html" %}
 {% block content %}
-<h3>容器列表</h3>
-<p class="text-muted">展示 `docker ps -a` 结果。</p>
 
-<div class="card p-3 scroll-panel">
-  <table class="table table-sm table-striped align-middle mb-0">
-    <thead>
-      <tr><th>容器 ID</th><th>名称</th><th>镜像</th><th>状态</th><th>端口</th></tr>
-    </thead>
-    <tbody>
-    {% for item in items %}
-      <tr>
-        <td><code>{{ item.id }}</code></td>
-        <td>{{ item.name }}</td>
-        <td>{{ item.image }}</td>
-        <td>{{ item.status }}</td>
-        <td>{{ item.ports }}</td>
-      </tr>
-    {% endfor %}
-    </tbody>
-  </table>
+<!-- 页面标题区 -->
+<div class="page-header">
+  <div>
+    <h2 class="page-title">
+      <i class="bi bi-box-seam"></i>
+      容器列表
+    </h2>
+    <div class="page-breadcrumb">
+      <a href="{{ url_for('dashboard.index') }}">首页</a>
+      <span>/</span>
+      <span>Docker 管理</span>
+      <span>/</span>
+      <span>容器列表</span>
+    </div>
+  </div>
+  <div>
+    <a href="{{ url_for('docker.containers') }}" class="btn btn-sm btn-outline-secondary">
+      <i class="bi bi-arrow-clockwise"></i> 刷新
+    </a>
+  </div>
 </div>
+
+<!-- 操作栏 -->
+<div class="action-bar">
+  <div class="action-bar-left">
+    <div class="search-bar" style="margin-bottom: 0; flex: 1; min-width: 250px;">
+      <i class="bi bi-search text-secondary"></i>
+      <input type="text" id="containerSearchInput" class="form-control" placeholder="搜索容器名称、镜像、状态..." onkeyup="filterContainers()">
+    </div>
+  </div>
+  <div class="action-bar-right">
+    <span class="text-secondary" style="font-size: 13px;">共 {{ items|length }} 个容器</span>
+  </div>
+</div>
+
+<!-- 容器列表卡片 -->
+<div class="card">
+  <div class="card-body p-0">
+    <div class="table-container">
+      <table class="table" id="containersTable">
+        <thead>
+          <tr>
+            <th>容器 ID</th>
+            <th>名称</th>
+            <th>镜像</th>
+            <th>状态</th>
+            <th>端口</th>
+            <th>操作</th>
+          </tr>
+        </thead>
+        <tbody>
+        {% for item in items %}
+          <tr class="container-row" data-status="{{ item.status|lower }}">
+            <td><code>{{ item.id }}</code></td>
+            <td><strong>{{ item.name }}</strong></td>
+            <td>{{ item.image }}</td>
+            <td>
+              {% if 'Up' in item.status %}
+                <span class="badge-status running">
+                  <i class="bi bi-circle-fill"></i> 运行中
+                </span>
+              {% elif 'Exited' in item.status %}
+                <span class="badge-status stopped">
+                  <i class="bi bi-circle-fill"></i> 已停止
+                </span>
+              {% elif 'Created' in item.status %}
+                <span class="badge-status pending">
+                  <i class="bi bi-circle-fill"></i> 已创建
+                </span>
+              {% else %}
+                <span class="badge-status">
+                  {{ item.status }}
+                </span>
+              {% endif %}
+            </td>
+            <td>{{ item.ports or '-' }}</td>
+            <td>
+              <div class="d-flex gap-1">
+                {% if 'Up' in item.status %}
+                  <form method="POST" action="{{ url_for('docker.stop_container_action', container_id=item.id) }}" style="display: inline;">
+                    <button type="submit" class="btn btn-sm btn-outline-warning" title="停止" onclick="return confirm('确定要停止容器 {{ item.name }} 吗?')">
+                      <i class="bi bi-stop-fill"></i>
+                    </button>
+                  </form>
+                  <form method="POST" action="{{ url_for('docker.restart_container_action', container_id=item.id) }}" style="display: inline;">
+                    <button type="submit" class="btn btn-sm btn-outline-info" title="重启" onclick="return confirm('确定要重启容器 {{ item.name }} 吗?')">
+                      <i class="bi bi-arrow-repeat"></i>
+                    </button>
+                  </form>
+                {% else %}
+                  <form method="POST" action="{{ url_for('docker.start_container_action', container_id=item.id) }}" style="display: inline;">
+                    <button type="submit" class="btn btn-sm btn-outline-success" title="启动" onclick="return confirm('确定要启动容器 {{ item.name }} 吗?')">
+                      <i class="bi bi-play-fill"></i>
+                    </button>
+                  </form>
+                {% endif %}
+              </div>
+            </td>
+          </tr>
+        {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </div>
+</div>
+
+<!-- 无结果提示 -->
+<div id="noResultMsg" class="empty-state" style="display: none;">
+  <i class="bi bi-search"></i>
+  <h4>未找到匹配的容器</h4>
+  <p>请尝试其他搜索条件</p>
+</div>
+
+<script>
+function filterContainers() {
+  const input = document.getElementById('containerSearchInput');
+  const filter = input.value.toLowerCase();
+  const rows = document.querySelectorAll('.container-row');
+  let visibleCount = 0;
+  
+  rows.forEach(row => {
+    const id = row.cells[0].textContent.toLowerCase();
+    const name = row.cells[1].textContent.toLowerCase();
+    const image = row.cells[2].textContent.toLowerCase();
+    const status = row.cells[3].textContent.toLowerCase();
+    const ports = row.cells[4].textContent.toLowerCase();
+    
+    if (id.includes(filter) || name.includes(filter) || 
+        image.includes(filter) || status.includes(filter) || ports.includes(filter)) {
+      row.style.display = '';
+      visibleCount++;
+    } else {
+      row.style.display = 'none';
+    }
+  });
+  
+  // 显示/隐藏无结果提示
+  const noResultMsg = document.getElementById('noResultMsg');
+  const tableContainer = document.querySelector('.table-container');
+  if (visibleCount === 0) {
+    noResultMsg.style.display = 'flex';
+    tableContainer.style.display = 'none';
+  } else {
+    noResultMsg.style.display = 'none';
+    tableContainer.style.display = 'block';
+  }
+}
+</script>
+
 {% endblock %}
