@@ -1,0 +1,30 @@
+{% extends "base.html" %}
+{% block content %}
+<h3>系统监控</h3>
+
+<div class="row g-3 mb-3">
+  <div class="col-md-3"><div class="card p-3">CPU 使用率：<span id="cpu">-</span>%</div></div>
+  <div class="col-md-3"><div class="card p-3">内存使用率：<span id="mem">-</span>%</div></div>
+  <div class="col-md-3"><div class="card p-3">磁盘使用率：<span id="disk">-</span>%</div></div>
+  <div class="col-md-3"><div class="card p-3">网络速率：<span id="net">-</span></div></div>
+</div>
+
+<div class="row g-3">
+  <div class="col-md-8">
+    <div class="card p-3">
+      <h6 class="mb-3">CPU / 内存 / 磁盘趋势</h6>
+      <div class="chart-container"><canvas id="overview-chart" class="metric-chart"></canvas></div>
+    </div>
+  </div>
+  <div class="col-md-4">
+    <div class="card p-3">
+      <h6 class="mb-3">网络发送 / 接收速率</h6>
+      <div class="chart-container"><canvas id="network-chart" class="metric-chart"></canvas></div>
+    </div>
+  </div>
+</div>
+
+<script>
+  window.APP_METRICS_ENDPOINT = '/monitor/api';
+</script>
+{% endblock %}

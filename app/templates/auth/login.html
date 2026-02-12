@@ -1,0 +1,20 @@
+{% extends "base.html" %}
+{% block content %}
+<div class="row justify-content-center">
+  <div class="col-md-4">
+    <h3>登录</h3>
+    <form method="post">
+      <div class="mb-3">
+        <label class="form-label">用户名</label>
+        <input name="username" class="form-control" required>
+      </div>
+      <div class="mb-3">
+        <label class="form-label">密码</label>
+        <input type="password" name="password" class="form-control" required>
+      </div>
+      <button class="btn btn-primary" type="submit">登录</button>
+      <a class="btn btn-link" href="{{ url_for('auth.register') }}">去注册</a>
+    </form>
+  </div>
+</div>
+{% endblock %}

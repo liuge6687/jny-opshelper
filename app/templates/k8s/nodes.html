@@ -1,0 +1,12 @@
+{% extends "base.html" %}
+{% block content %}
+<h3>Kubernetes 节点</h3>
+<table class="table table-striped">
+  <thead><tr><th>名称</th><th>状态</th></tr></thead>
+  <tbody>
+  {% for item in items %}
+    <tr><td>{{ item.name }}</td><td>{{ item.status }}</td></tr>
+  {% endfor %}
+  </tbody>
+</table>
+{% endblock %}

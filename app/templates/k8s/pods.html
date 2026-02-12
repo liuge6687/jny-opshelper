@@ -1,0 +1,47 @@
+{% extends "base.html" %}
+{% block content %}
+<h3>Pod 管理（命名空间：{{ ns }}）</h3>
+
+<form class="row g-2 mb-3" method="get">
+  <div class="col-md-4"><input name="ns" class="form-control" value="{{ ns }}" placeholder="命名空间"></div>
+  <div class="col-md-2"><button class="btn btn-outline-secondary" type="submit">切换命名空间</button></div>
+</form>
+
+<div class="card p-3 mb-3">
+  <h6>创建 Pod</h6>
+  <form method="post" action="{{ url_for('k8s.create_pod_action') }}" class="row g-2">
+    <input type="hidden" name="ns" value="{{ ns }}">
+    <div class="col-md-3"><input name="name" class="form-control" placeholder="Pod 名称" required></div>
+    <div class="col-md-4"><input name="image" class="form-control" placeholder="镜像（例如 nginx:latest）" required></div>
+    <div class="col-md-3"><textarea name="labels" class="form-control" rows="2" placeholder="标签，每行 key=value"></textarea></div>
+    <div class="col-md-2"><button class="btn btn-success w-100" type="submit">创建</button></div>
+  </form>
+</div>
+
+<table class="table table-striped align-middle">
+  <thead><tr><th>名称</th><th>状态</th><th>镜像</th><th>标签</th><th>操作</th></tr></thead>
+  <tbody>
+  {% for item in items %}
+    <tr>
+      <td>{{ item.name }}</td>
+      <td>{{ item.status }}</td>
+      <td>{{ item.image }}</td>
+      <td>{{ item.labels_text }}</td>
+      <td>
+        <form method="post" action="{{ url_for('k8s.update_pod_action') }}" class="row g-2 mb-2">
+          <input type="hidden" name="ns" value="{{ ns }}">
+          <input type="hidden" name="name" value="{{ item.name }}">
+          <div class="col-md-8"><input name="image" class="form-control form-control-sm" value="{{ item.image }}" required></div>
+          <div class="col-md-4"><button class="btn btn-sm btn-outline-primary w-100" type="submit">更新镜像</button></div>
+        </form>
+        <form method="post" action="{{ url_for('k8s.delete_pod_action') }}">
+          <input type="hidden" name="ns" value="{{ ns }}">
+          <input type="hidden" name="name" value="{{ item.name }}">
+          <button class="btn btn-sm btn-outline-danger" type="submit" onclick="return confirm('确认删除该 Pod 吗？')">删除</button>
+        </form>
+      </td>
+    </tr>
+  {% endfor %}
+  </tbody>
+</table>
+{% endblock %}
