@@ -21,3 +21,6 @@ class Config:
     K8S_CA_CERT = os.environ.get('K8S_CA_CERT')
     K8S_VERIFY_SSL = _env_bool('K8S_VERIFY_SSL', True)
     K8S_DEFAULT_NAMESPACE = os.environ.get('K8S_DEFAULT_NAMESPACE', 'default')
+
+    # 文件浏览器配置
+    FILE_BROWSER_ROOT = os.environ.get('FILE_BROWSER_ROOT', '/mnt/shared')

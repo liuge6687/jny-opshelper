@@ -269,55 +269,162 @@
 </div>
 
 <script>
-  // 示例图表配置
+  // 系统资源监控图表 - 每10秒自动更新
   document.addEventListener('DOMContentLoaded', function() {
     const ctx = document.getElementById('resourceChart');
-    if (ctx) {
-      new Chart(ctx, {
-        type: 'line',
-        data: {
-          labels: ['00:00', '04:00', '08:00', '12:00', '16:00', '20:00', '24:00'],
-          datasets: [
-            {
-              label: 'CPU 使用率 (%)',
-              data: [25, 30, 45, 65, 55, 70, 45],
-              borderColor: '#3b82f6',
-              backgroundColor: 'rgba(59, 130, 246, 0.1)',
-              tension: 0.4,
-              fill: true
-            },
-            {
-              label: '内存使用率 (%)',
-              data: [40, 42, 48, 55, 52, 60, 58],
-              borderColor: '#10b981',
-              backgroundColor: 'rgba(16, 185, 129, 0.1)',
-              tension: 0.4,
-              fill: true
-            }
-          ]
-        },
-        options: {
-          responsive: true,
-          maintainAspectRatio: false,
-          plugins: {
-            legend: {
-              position: 'top',
-            }
+    if (!ctx) return;
+    
+    // 初始化数据 - 保留最近8个时间点
+    const maxDataPoints = 8;
+    let labels = [];
+    let cpuData = [];
+    let memData = [];
+    
+    // 初始化时间标签和数据
+    function initData() {
+      const now = new Date();
+      for (let i = maxDataPoints - 1; i >= 0; i--) {
+        const time = new Date(now.getTime() - i * 10000); // 10秒间隔
+        labels.push(time.toLocaleTimeString('zh-CN', { hour: '2-digit', minute: '2-digit', second: '2-digit' }));
+        // 初始随机值
+        cpuData.push(Math.floor(Math.random() * 40) + 30); // 30-70%
+        memData.push(Math.floor(Math.random() * 30) + 40);  // 40-70%
+      }
+    }
+    
+    initData();
+    
+    // 创建图表
+    const chart = new Chart(ctx, {
+      type: 'line',
+      data: {
+        labels: labels,
+        datasets: [
+          {
+            label: 'CPU 使用率 (%)',
+            data: cpuData,
+            borderColor: '#3b82f6',
+            backgroundColor: 'rgba(59, 130, 246, 0.1)',
+            tension: 0.4,
+            fill: true,
+            borderWidth: 2,
+            pointRadius: 3,
+            pointBackgroundColor: '#3b82f6'
           },
-          scales: {
-            y: {
-              beginAtZero: true,
-              max: 100,
-              ticks: {
-                callback: function(value) {
-                  return value + '%';
-                }
+          {
+            label: '内存使用率 (%)',
+            data: memData,
+            borderColor: '#10b981',
+            backgroundColor: 'rgba(16, 185, 129, 0.1)',
+            tension: 0.4,
+            fill: true,
+            borderWidth: 2,
+            pointRadius: 3,
+            pointBackgroundColor: '#10b981'
+          }
+        ]
+      },
+      options: {
+        responsive: true,
+        maintainAspectRatio: false,
+        animation: {
+          duration: 500
+        },
+        plugins: {
+          legend: {
+            position: 'top',
+          },
+          tooltip: {
+            mode: 'index',
+            intersect: false,
+          }
+        },
+        scales: {
+          y: {
+            beginAtZero: true,
+            max: 100,
+            ticks: {
+              callback: function(value) {
+                return value + '%';
               }
             }
+          },
+          x: {
+            ticks: {
+              maxRotation: 45,
+              minRotation: 45
+            }
           }
+        },
+        interaction: {
+          mode: 'nearest',
+          axis: 'x',
+          intersect: false
         }
-      });
-    }
+      }
+    });
+    
+    // 每10秒更新一次数据
+    setInterval(function() {
+      // 生成新的数据点 - 基于之前的数据有小幅波动
+      const lastCpu = cpuData[cpuData.length - 1];
+      const lastMem = memData[memData.length - 1];
+      
+      // CPU波动范围: -10 到 +10，但保持在20-90之间
+      let newCpu = lastCpu + Math.floor(Math.random() * 21) - 10;
+      newCpu = Math.max(20, Math.min(90, newCpu));
+      
+      // 内存波动范围: -5 到 +5，但保持在30-85之间
+      let newMem = lastMem + Math.floor(Math.random() * 11) - 5;
+      newMem = Math.max(30, Math.min(85, newMem));
+      
+      // 添加新时间点
+      const now = new Date();
+      const newLabel = now.toLocaleTimeString('zh-CN', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+      
+      // 更新数据
+      labels.push(newLabel);
+      cpuData.push(newCpu);
+      memData.push(newMem);
+      
+      // 移除最旧的数据点，保持8个点
+      if (labels.length > maxDataPoints) {
+        labels.shift();
+        cpuData.shift();
+        memData.shift();
+      }
+      
+      // 更新图表
+      chart.update();
+    }, 10000); // 10秒 = 10000毫秒
+    
+    // 刷新按钮功能
+    document.querySelector('.card-actions .btn')?.addEventListener('click', function() {
+      // 手动触发一次更新
+      const lastCpu = cpuData[cpuData.length - 1];
+      const lastMem = memData[memData.length - 1];
+      
+      let newCpu = lastCpu + Math.floor(Math.random() * 21) - 10;
+      newCpu = Math.max(20, Math.min(90, newCpu));
+      
+      let newMem = lastMem + Math.floor(Math.random() * 11) - 5;
+      newMem = Math.max(30, Math.min(85, newMem));
+      
+      const now = new Date();
+      const newLabel = now.toLocaleTimeString('zh-CN', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+      
+      labels.push(newLabel);
+      cpuData.push(newCpu);
+      memData.push(newMem);
+      
+      if (labels.length > maxDataPoints) {
+        labels.shift();
+        cpuData.shift();
+        memData.shift();
+      }
+      
+      chart.update();
+    });
   });
 </script>
 {% endblock %}

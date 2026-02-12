@@ -1,0 +1,122 @@
+{% extends "base.html" %}
+{% block content %}
+
+<!-- 页面标题区 -->
+<div class="page-header">
+  <div>
+    <h2 class="page-title">
+      <i class="bi bi-folder2-open"></i>
+      文件浏览器
+    </h2>
+    <div class="page-breadcrumb">
+      <a href="{{ url_for('dashboard.index') }}">首页</a>
+      <span>/</span>
+      <span>服务器管理</span>
+      <span>/</span>
+      <span>文件浏览器</span>
+    </div>
+  </div>
+  <div>
+    <a href="{{ url_for('system.file_browser') }}" class="btn btn-sm btn-outline-secondary">
+      <i class="bi bi-house"></i> 返回根目录
+    </a>
+  </div>
+</div>
+
+<!-- 当前路径显示 -->
+<div class="card mb-3">
+  <div class="card-body py-2">
+    <div class="d-flex align-items-center gap-2">
+      <i class="bi bi-folder2 text-warning"></i>
+      <span class="text-secondary">当前目录：</span>
+      <nav aria-label="breadcrumb" style="margin-bottom: 0;">
+        <ol class="breadcrumb mb-0" style="background: transparent;">
+          {% for crumb in breadcrumbs %}
+            {% if loop.last %}
+              <li class="breadcrumb-item active" aria-current="page">
+                <i class="bi bi-folder"></i> {{ crumb.name }}
+              </li>
+            {% else %}
+              <li class="breadcrumb-item">
+                <a href="{{ url_for('system.file_browser', subpath=crumb.path) }}">{{ crumb.name }}</a>
+              </li>
+            {% endif %}
+          {% endfor %}
+        </ol>
+      </nav>
+    </div>
+  </div>
+</div>
+
+<!-- 返回上级按钮 -->
+{% if parent_path %}
+<div class="mb-3">
+  <a href="{{ url_for('system.file_browser', subpath=parent_path) }}" class="btn btn-outline-secondary">
+    <i class="bi bi-arrow-up"></i> 返回上级目录
+  </a>
+</div>
+{% endif %}
+
+<!-- 文件列表 -->
+<div class="card">
+  <div class="card-body p-0">
+    {% if items %}
+    <div class="table-container" style="max-height: 500px;">
+      <table class="table" id="fileTable">
+        <thead>
+          <tr>
+            <th style="width: 50px;">类型</th>
+            <th>文件名</th>
+            <th style="width: 120px;">大小</th>
+            <th style="width: 180px;">修改时间</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for item in items %}
+          <tr>
+            <td class="text-center">
+              {% if item.is_dir %}
+                <i class="bi bi-folder-fill text-warning" style="font-size: 18px;"></i>
+              {% else %}
+                <i class="bi bi-file-earmark text-secondary" style="font-size: 18px;"></i>
+              {% endif %}
+            </td>
+            <td>
+              {% if item.is_dir %}
+                <a href="{{ url_for('system.file_browser', subpath=item.relative_path) }}" class="text-decoration-none">
+                  <strong>{{ item.name }}</strong>
+                </a>
+              {% else %}
+                <span>{{ item.name }}</span>
+              {% endif %}
+            </td>
+            <td>
+              {% if item.is_dir %}
+                <span class="text-secondary">-</span>
+              {% else %}
+                <span>{{ format_size(item.size) }}</span>
+              {% endif %}
+            </td>
+            <td>{{ item.modified }}</td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+    {% else %}
+    <div class="empty-state">
+      <i class="bi bi-folder-x"></i>
+      <h4>目录为空</h4>
+      <p>该目录下没有文件或子目录</p>
+    </div>
+    {% endif %}
+  </div>
+</div>
+
+<!-- 提示信息 -->
+<div class="alert alert-info mt-3">
+  <i class="bi bi-info-circle"></i>
+  <strong>只读模式</strong>：此浏览器仅提供查看功能，不允许删除或修改文件。
+</div>
+
+{% endblock %}
