@@ -61,7 +61,7 @@ def test_login(client):
         follow_redirects=True,
     )
     assert response.status_code == 200
-    assert b'id="cpu"' in response.data
+    assert b'id="quick-links"' in response.data
 
     response = client.post(
         '/auth/login',

@@ -1,31 +1,44 @@
 {% extends "base.html" %}
 {% block content %}
 <h3>仪表盘</h3>
-<p>欢迎使用 Web 运维助手。</p>
+<p>这里展示运维总览和常用入口；实时资源曲线请前往“系统监控”。</p>
 
-<div class="row g-3 mb-3">
-  <div class="col-md-3"><div class="card p-3">CPU 使用率：<span id="cpu">-</span>%</div></div>
-  <div class="col-md-3"><div class="card p-3">内存使用率：<span id="mem">-</span>%</div></div>
-  <div class="col-md-3"><div class="card p-3">磁盘使用率：<span id="disk">-</span>%</div></div>
-  <div class="col-md-3"><div class="card p-3">网络速率：<span id="net">-</span></div></div>
-</div>
-
-<div class="row g-3">
-  <div class="col-md-8">
-    <div class="card p-3">
-      <h6 class="mb-3">CPU / 内存 / 磁盘趋势</h6>
-      <div class="chart-container"><canvas id="overview-chart" class="metric-chart"></canvas></div>
+<div class="row g-3 mb-4">
+  <div class="col-md-4">
+    <div class="card p-3 h-100">
+      <h6 class="mb-3">登录信息</h6>
+      <div class="mb-1"><strong>用户：</strong>{{ current_user.username }}</div>
+      <div class="mb-1"><strong>角色：</strong>{{ current_user.role }}</div>
+      <div><strong>最近登录：</strong>{{ current_user.last_login or '-' }}</div>
     </div>
   </div>
   <div class="col-md-4">
-    <div class="card p-3">
-      <h6 class="mb-3">网络发送 / 接收速率</h6>
-      <div class="chart-container"><canvas id="network-chart" class="metric-chart"></canvas></div>
+    <div class="card p-3 h-100">
+      <h6 class="mb-3">集群配置</h6>
+      <div class="mb-1"><strong>API Server：</strong>{{ config.K8S_API_SERVER or '本地 kubeconfig / 集群内配置' }}</div>
+      <div><strong>默认命名空间：</strong>{{ config.K8S_DEFAULT_NAMESPACE }}</div>
+    </div>
+  </div>
+  <div class="col-md-4">
+    <div class="card p-3 h-100">
+      <h6 class="mb-3">值班建议</h6>
+      <div class="mb-1">1. 先看系统监控确认主机压力。</div>
+      <div class="mb-1">2. 再到 K8s 页面按命名空间处理资源。</div>
+      <div>3. 变更后到审计日志复核操作记录。</div>
     </div>
   </div>
 </div>
 
-<script>
-  window.APP_METRICS_ENDPOINT = '/monitor/api';
-</script>
+<div class="card p-3" id="quick-links">
+  <h6 class="mb-3">快捷入口</h6>
+  <div class="d-flex flex-wrap gap-2">
+    <a class="btn btn-outline-primary" href="{{ url_for('monitor.index') }}">系统监控</a>
+    <a class="btn btn-outline-primary" href="{{ url_for('k8s.nodes') }}">K8s 节点</a>
+    <a class="btn btn-outline-primary" href="{{ url_for('k8s.pods') }}">Pod 管理</a>
+    <a class="btn btn-outline-primary" href="{{ url_for('k8s.services') }}">Service 管理</a>
+    <a class="btn btn-outline-primary" href="{{ url_for('k8s.configmaps') }}">ConfigMap 管理</a>
+    <a class="btn btn-outline-primary" href="{{ url_for('terminal.index') }}">Web 终端</a>
+    <a class="btn btn-outline-primary" href="{{ url_for('audit.index') }}">审计日志</a>
+  </div>
+</div>
 {% endblock %}
