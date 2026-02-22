@@ -1,6 +1,6 @@
-{% extends "base.html" %}
+﻿{% extends "base.html" %}
 {% block content %}
-<h3>ConfigMap 管理（命名空间：{{ ns }}）</h3>
+<h3>ConfigMap Management (Namespace: {{ ns }})</h3>
 
 <form class="row g-2 mb-3" method="get">
   <div class="col-md-4">
@@ -10,22 +10,35 @@
       {% endfor %}
     </select>
   </div>
-  <div class="col-md-2"><button class="btn btn-outline-secondary" type="submit">切换命名空间</button></div>
+  <div class="col-md-2"><button class="btn btn-outline-secondary" type="submit">Switch namespace</button></div>
 </form>
 
+{% if guides %}
 <div class="card p-3 mb-3">
-  <h6>创建 ConfigMap</h6>
+  <h6>Operation Guide</h6>
+  {% for guide in guides %}
+    <div class="mb-2">
+      <div><strong>{{ guide.title }}</strong></div>
+      <div><code>{{ guide.command }}</code></div>
+      <div class="text-muted">{{ guide.description }}</div>
+    </div>
+  {% endfor %}
+</div>
+{% endif %}
+
+<div class="card p-3 mb-3">
+  <h6>Create ConfigMap</h6>
   <form method="post" action="{{ url_for('k8s.create_configmap_action') }}" class="row g-2">
     <input type="hidden" name="ns" value="{{ ns }}">
-    <div class="col-md-3"><input name="name" class="form-control" placeholder="ConfigMap 名称" required></div>
-    <div class="col-md-7"><textarea name="data" class="form-control" rows="3" placeholder="每行或逗号分隔 key=value"></textarea></div>
-    <div class="col-md-2"><button class="btn btn-success w-100" type="submit">创建</button></div>
+    <div class="col-md-3"><input name="name" class="form-control" placeholder="ConfigMap name" required></div>
+    <div class="col-md-7"><textarea name="data" class="form-control" rows="3" placeholder="key=value per line or comma separated"></textarea></div>
+    <div class="col-md-2"><button class="btn btn-success w-100" type="submit">Create</button></div>
   </form>
 </div>
 
 <div class="card p-3 scroll-panel">
   <table class="table table-striped align-middle mb-0">
-    <thead><tr><th>名称</th><th>键</th><th>操作</th></tr></thead>
+    <thead><tr><th>Name</th><th>Keys</th><th>Actions</th></tr></thead>
     <tbody>
     {% for item in items %}
       <tr>
@@ -36,12 +49,16 @@
             <input type="hidden" name="ns" value="{{ ns }}">
             <input type="hidden" name="name" value="{{ item.name }}">
             <div class="col-md-12"><textarea name="data" class="form-control form-control-sm" rows="3">{{ item.data_text }}</textarea></div>
-            <div class="col-md-12"><button class="btn btn-sm btn-outline-primary" type="submit">更新</button></div>
+            <div class="col-md-12"><button class="btn btn-sm btn-outline-primary" type="submit">Update</button></div>
           </form>
           <form method="post" action="{{ url_for('k8s.delete_configmap_action') }}">
             <input type="hidden" name="ns" value="{{ ns }}">
             <input type="hidden" name="name" value="{{ item.name }}">
-            <button class="btn btn-sm btn-outline-danger" type="submit" onclick="return confirm('确认删除该 ConfigMap 吗？')">删除</button>
+            <div class="form-check mb-2">
+              <input class="form-check-input" type="checkbox" name="risk_ack" value="yes" id="ack-delete-cm-{{ loop.index }}" required>
+              <label class="form-check-label small" for="ack-delete-cm-{{ loop.index }}">I understand deleting config may break workloads</label>
+            </div>
+            <button class="btn btn-sm btn-outline-danger" type="submit" onclick="return confirm('Confirm deleting this ConfigMap?')">Delete</button>
           </form>
         </td>
       </tr>

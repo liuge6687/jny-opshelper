@@ -2,29 +2,80 @@
 {% block content %}
 <h3>系统监控</h3>
 
-<div class="row g-3 mb-3">
-  <div class="col-md-3"><div class="card p-3">CPU 使用率：<span id="cpu">-</span>%</div></div>
-  <div class="col-md-3"><div class="card p-3">内存使用率：<span id="mem">-</span>%</div></div>
-  <div class="col-md-3"><div class="card p-3">磁盘使用率：<span id="disk">-</span>%</div></div>
-  <div class="col-md-3"><div class="card p-3">网络速率：<span id="net">-</span></div></div>
+<div class="d-flex justify-content-between align-items-center mb-3">
+  <div>
+    <span id="monitorStatusBadge" class="badge text-bg-secondary">数据状态: 初始化中</span>
+    <small class="text-muted ms-2" id="monitorLastUpdate">最后更新时间: --</small>
+  </div>
+  <button class="btn btn-sm btn-outline-primary" id="manualRefreshBtn" type="button">手动刷新</button>
 </div>
 
-<div class="row g-3">
-  <div class="col-md-8">
+<div id="metricsErrorBanner" class="alert alert-warning d-none" role="alert">
+  监控数据刷新异常，系统将自动重试。
+</div>
+
+<div class="row g-3 mb-3">
+  <div class="col-md-3">
+    <div class="card p-3">
+      <div class="d-flex justify-content-between"><span>CPU</span><strong><span id="cpu">-</span>%</strong></div>
+      <div class="progress mt-2" style="height: 8px;"><div id="cpu-gauge" class="progress-bar" style="width: 0%"></div></div>
+    </div>
+  </div>
+  <div class="col-md-3">
+    <div class="card p-3">
+      <div class="d-flex justify-content-between"><span>内存</span><strong><span id="mem">-</span>%</strong></div>
+      <div class="progress mt-2" style="height: 8px;"><div id="mem-gauge" class="progress-bar bg-success" style="width: 0%"></div></div>
+    </div>
+  </div>
+  <div class="col-md-3">
+    <div class="card p-3">
+      <div class="d-flex justify-content-between"><span>磁盘</span><strong><span id="disk">-</span>%</strong></div>
+      <div class="progress mt-2" style="height: 8px;"><div id="disk-gauge" class="progress-bar bg-warning" style="width: 0%"></div></div>
+    </div>
+  </div>
+  <div class="col-md-3">
+    <div class="card p-3">
+      <div class="d-flex justify-content-between"><span>网络速率</span><strong id="net">-</strong></div>
+      <small class="text-muted">发送/接收每秒</small>
+    </div>
+  </div>
+</div>
+
+<div class="row g-3 mb-3">
+  <div class="col-lg-8">
     <div class="card p-3">
       <h6 class="mb-3">CPU / 内存 / 磁盘趋势</h6>
       <div class="chart-container"><canvas id="overview-chart" class="metric-chart"></canvas></div>
     </div>
   </div>
+  <div class="col-lg-4">
+    <div class="card p-3">
+      <h6 class="mb-3">网络发送 / 接收趋势</h6>
+      <div class="chart-container"><canvas id="network-chart" class="metric-chart"></canvas></div>
+    </div>
+  </div>
+</div>
+
+<div class="row g-3">
   <div class="col-md-4">
     <div class="card p-3">
-      <h6 class="mb-3">网络发送 / 接收速率</h6>
-      <div class="chart-container"><canvas id="network-chart" class="metric-chart"></canvas></div>
+      <h6 class="mb-3">告警状态</h6>
+      <div class="mb-2">触发中: <strong id="alert-firing">0</strong></div>
+      <div class="mb-2">已确认: <strong id="alert-ack">0</strong></div>
+      <div class="mb-2">今日告警: <strong id="alert-today">0</strong></div>
+    </div>
+  </div>
+  <div class="col-md-8">
+    <div class="card p-3">
+      <h6 class="mb-3">活跃告警列表</h6>
+      <div id="active-alerts" class="small text-muted">暂无活跃告警</div>
     </div>
   </div>
 </div>
 
 <script>
   window.APP_METRICS_ENDPOINT = '/monitor/api';
+  window.APP_ALERTS_ENDPOINT = '/monitor/api/alerts';
+  window.APP_HISTORY_ENDPOINT = '/monitor/api/history';
 </script>
 {% endblock %}

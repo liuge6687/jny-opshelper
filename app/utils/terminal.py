@@ -1,6 +1,10 @@
 import shlex
 import subprocess
 
+from flask import current_app, has_app_context
+
+from .k8s_security import CommandFilter, K8sSecurityService
+
 ALLOWED_PREFIXES = [
     ['kubectl', 'get'],
     ['kubectl', 'describe'],
@@ -22,6 +26,21 @@ def run_command(cmd: str, timeout=10):
         args = shlex.split(raw)
     except ValueError as exc:
         return {'ok': False, 'output': f'Invalid command: {exc}'}
+
+    passed, message = CommandFilter.filter_command(raw)
+    if not passed:
+        return {'ok': False, 'output': message}
+
+    safe, warning = K8sSecurityService.check_command_safety(raw)
+    if not safe:
+        return {'ok': False, 'output': warning}
+
+    risk_keywords = []
+    if has_app_context():
+        risk_keywords = current_app.config.get('RISK_COMMANDS', [])
+    for keyword in risk_keywords:
+        if keyword and keyword.lower() in raw.lower():
+            return {'ok': False, 'output': f'Blocked by policy keyword: {keyword}'}
 
     if not _is_allowed(args):
         return {'ok': False, 'output': 'Command not allowed.'}

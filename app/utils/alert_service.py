@@ -1,431 +1,289 @@
-# -*- coding: utf-8 -*-
-"""
-告警服务 - 监控阈值检测与告警通知
-"""
-
-from datetime import datetime, timezone, timedelta
+﻿from datetime import datetime, timedelta, timezone
 from typing import Dict, List, Optional
+
 from flask import current_app
-from sqlalchemy import and_, or_
+from sqlalchemy import and_
+
 from ..extensions import db
-from ..models import AlertRule, Alert, NodeMetric, PodMetric
+from ..models import Alert, AlertRule
 
 
 class AlertLevel:
-    """告警级别"""
     INFO = 'info'
     WARNING = 'warning'
     CRITICAL = 'critical'
-    
+
     LEVEL_VALUE = {
         INFO: 1,
         WARNING: 2,
-        CRITICAL: 3
+        CRITICAL: 3,
     }
 
 
 class AlertService:
-    """告警服务"""
-    
-    # 默认阈值配置
+    """Threshold-based alerting service."""
+
     DEFAULT_THRESHOLDS = {
-        'cpu': {
-            'warning': 70,
-            'critical': 85
-        },
-        'memory': {
-            'warning': 80,
-            'critical': 90
-        },
-        'disk': {
-            'warning': 80,
-            'critical': 90
-        },
-        'pod_memory': {
-            'warning': 85,
-            'critical': 95
-        },
-        'pod_restart': {
-            'warning': 3,
-            'critical': 5
-        }
+        'cpu': {'warning': 70, 'critical': 85},
+        'memory': {'warning': 80, 'critical': 90},
+        'disk': {'warning': 80, 'critical': 90},
+        'pod_memory': {'warning': 85, 'critical': 95},
+        'pod_restart': {'warning': 3, 'critical': 5},
     }
-    
+
     @classmethod
     def check_node_metrics(cls, node_name: str, metrics: Dict) -> List[Alert]:
-        """
-        检查节点指标并触发告警
-        
-        Args:
-            node_name: 节点名称
-            metrics: 指标数据
-            
-        Returns:
-            告警列表
-        """
-        alerts = []
-        
-        # 获取当前活跃告警规则
         rules = AlertRule.query.filter_by(enabled=True).all()
-        
-        # CPU 检查
-        if 'cpu_usage_percent' in metrics:
-            cpu_value = metrics['cpu_usage_percent']
-            alerts.extend(cls._check_threshold(
-                node_name=node_name,
-                metric_type='cpu',
-                value=cpu_value,
-                rules=rules,
-                title=f'节点 {node_name} CPU 使用率过高',
-                message=f'CPU 使用率达到 {cpu_value}%'
-            ))
-        
-        # 内存检查
-        if 'memory_usage_percent' in metrics:
-            mem_value = metrics['memory_usage_percent']
-            alerts.extend(cls._check_threshold(
-                node_name=node_name,
-                metric_type='memory',
-                value=mem_value,
-                rules=rules,
-                title=f'节点 {node_name} 内存使用率过高',
-                message=f'内存使用率达到 {mem_value}%'
-            ))
-        
-        # 磁盘检查
-        if 'disk_usage_percent' in metrics:
-            disk_value = metrics['disk_usage_percent']
-            alerts.extend(cls._check_threshold(
-                node_name=node_name,
-                metric_type='disk',
-                value=disk_value,
-                rules=rules,
-                title=f'节点 {node_name} 磁盘使用率过高',
-                message=f'磁盘使用率达到 {disk_value}%'
-            ))
-        
+        alerts = []
+
+        checks = [
+            ('cpu', metrics.get('cpu_usage_percent'), f'Node {node_name} CPU usage high'),
+            ('memory', metrics.get('memory_usage_percent'), f'Node {node_name} memory usage high'),
+            ('disk', metrics.get('disk_usage_percent'), f'Node {node_name} disk usage high'),
+        ]
+
+        for metric_type, value, title in checks:
+            if value is None:
+                continue
+            alerts.extend(
+                cls._check_threshold(
+                    metric_type=metric_type,
+                    value=float(value),
+                    rules=rules,
+                    title=title,
+                    message=f'{metric_type} usage is {float(value):.1f}%',
+                    target=node_name,
+                    namespace='system',
+                )
+            )
+
         return alerts
-    
+
     @classmethod
     def check_pod_metrics(cls, pod_name: str, namespace: str, metrics: Dict) -> List[Alert]:
-        """
-        检查 Pod 指标并触发告警
-        
-        Args:
-            pod_name: Pod 名称
-            namespace: 命名空间
-            metrics: 指标数据
-            
-        Returns:
-            告警列表
-        """
-        alerts = []
         rules = AlertRule.query.filter_by(enabled=True).all()
-        
-        # 内存检查
-        if 'memory_usage_percent' in metrics:
-            mem_value = metrics['memory_usage_percent']
-            alerts.extend(cls._check_threshold(
-                target=pod_name,
-                namespace=namespace,
-                metric_type='pod_memory',
-                value=mem_value,
-                rules=rules,
-                title=f'Pod {pod_name} 内存使用率过高',
-                message=f'内存使用率达到 {mem_value}%'
-            ))
-        
-        # 重启次数检查
-        if 'restart_count' in metrics:
-            restart_count = metrics['restart_count']
-            alerts.extend(cls._check_threshold(
-                target=pod_name,
-                namespace=namespace,
-                metric_type='pod_restart',
-                value=restart_count,
-                rules=rules,
-                title=f'Pod {pod_name} 重启次数过多',
-                message=f'重启次数达到 {restart_count} 次'
-            ))
-        
-        # Pod 状态检查
-        if 'status' in metrics:
-            status = metrics['status']
-            if status in ['CrashLoopBackOff', 'Error', 'Failed', 'Unknown']:
-                alerts.extend(cls._check_pod_status(
-                    pod_name=pod_name,
-                    namespace=namespace,
-                    status=status,
-                    rules=rules
-                ))
-        
-        return alerts
-    
-    @classmethod
-    def _check_threshold(cls, node_name: str = None, target: str = None,
-                        namespace: str = None, metric_type: str = None,
-                        value: float = None, rules: List[AlertRule] = None,
-                        title: str = None, message: str = None) -> List[Alert]:
-        """检查阈值并生成告警"""
         alerts = []
-        
+
+        memory_value = metrics.get('memory_usage_percent')
+        if memory_value is not None:
+            alerts.extend(
+                cls._check_threshold(
+                    metric_type='pod_memory',
+                    value=float(memory_value),
+                    rules=rules,
+                    title=f'Pod {pod_name} memory usage high',
+                    message=f'pod memory usage is {float(memory_value):.1f}%',
+                    target=pod_name,
+                    namespace=namespace,
+                )
+            )
+
+        restart_count = metrics.get('restart_count')
+        if restart_count is not None:
+            alerts.extend(
+                cls._check_threshold(
+                    metric_type='pod_restart',
+                    value=float(restart_count),
+                    rules=rules,
+                    title=f'Pod {pod_name} restarted frequently',
+                    message=f'pod restart count is {int(restart_count)}',
+                    target=pod_name,
+                    namespace=namespace,
+                )
+            )
+
+        status = metrics.get('status')
+        if status in {'CrashLoopBackOff', 'Error', 'Failed', 'Unknown'}:
+            for rule in rules:
+                if rule.metric_type != 'pod_status':
+                    continue
+                existing = cls._get_firing(rule.id, pod_name, namespace)
+                if existing:
+                    continue
+                alert = Alert(
+                    rule_id=rule.id,
+                    title=f'Pod {pod_name} status abnormal',
+                    message=f'current status: {status}',
+                    level='critical',
+                    target=pod_name,
+                    namespace=namespace,
+                    metric_value=0,
+                    status='firing',
+                    fired_at=datetime.now(timezone.utc),
+                )
+                db.session.add(alert)
+                alerts.append(alert)
+
+        if alerts:
+            db.session.commit()
+        return alerts
+
+    @classmethod
+    def _check_threshold(
+        cls,
+        metric_type: str,
+        value: float,
+        rules: List[AlertRule],
+        title: str,
+        message: str,
+        target: str,
+        namespace: Optional[str] = None,
+    ) -> List[Alert]:
+        alerts = []
         for rule in rules:
-            # 检查规则是否匹配
             if rule.metric_type != metric_type:
                 continue
-            
-            # 检查目标是否匹配
-            if node_name and rule.target and node_name != rule.target:
+            if rule.target and rule.target != target:
                 continue
-            if target and rule.target and target != rule.target:
-                continue
-            
-            # 检查是否满足触发条件
+
             triggered = cls._evaluate_condition(value, rule.operator, rule.threshold)
-            
+            existing = cls._get_firing(rule.id, target, namespace)
+
             if triggered:
-                # 检查是否已存在未解决的告警
-                existing = Alert.query.filter(
-                    and_(
-                        Alert.rule_id == rule.id,
-                        Alert.target == (node_name or target),
-                        Alert.namespace == namespace,
-                        Alert.status == 'firing'
-                    )
-                ).first()
-                
                 if existing:
-                    # 更新告警
                     existing.metric_value = value
+                    existing.message = message
                     db.session.add(existing)
                 else:
-                    # 创建新告警
                     alert = Alert(
                         rule_id=rule.id,
                         title=title or rule.name,
                         message=message,
                         level=rule.level,
-                        target=node_name or target,
+                        target=target,
                         namespace=namespace,
                         metric_value=value,
                         status='firing',
-                        fired_at=datetime.now(timezone.utc)
+                        fired_at=datetime.now(timezone.utc),
                     )
                     db.session.add(alert)
                     alerts.append(alert)
-        
+            elif existing:
+                existing.status = 'resolved'
+                existing.resolved_at = datetime.now(timezone.utc)
+                db.session.add(existing)
+
         if alerts:
             db.session.commit()
-        
+        else:
+            db.session.flush()
+
         return alerts
-    
-    @classmethod
-    def _check_pod_status(cls, pod_name: str, namespace: str, 
-                         status: str, rules: List[AlertRule]) -> List[Alert]:
-        """检查 Pod 状态并生成告警"""
-        alerts = []
-        
-        # 检查是否有相关规则
-        for rule in rules:
-            if rule.metric_type != 'pod_status':
-                continue
-            
-            # 创建告警
-            alert = Alert(
-                rule_id=rule.id,
-                title=f'Pod {pod_name} 状态异常',
-                message=f'Pod 状态: {status}',
-                level='critical',
-                target=pod_name,
-                namespace=namespace,
-                metric_value=0,
-                status='firing',
-                fired_at=datetime.now(timezone.utc)
+
+    @staticmethod
+    def _get_firing(rule_id: int, target: str, namespace: Optional[str]) -> Optional[Alert]:
+        return Alert.query.filter(
+            and_(
+                Alert.rule_id == rule_id,
+                Alert.target == target,
+                Alert.namespace == namespace,
+                Alert.status == 'firing',
             )
-            db.session.add(alert)
-            alerts.append(alert)
-        
-        if alerts:
-            db.session.commit()
-        
-        return alerts
-    
-    @classmethod
-    def _evaluate_condition(cls, value: float, operator: str, threshold: float) -> bool:
-        """评估条件"""
+        ).first()
+
+    @staticmethod
+    def _evaluate_condition(value: float, operator: str, threshold: float) -> bool:
         operators = {
             '>': lambda v, t: v > t,
             '<': lambda v, t: v < t,
             '>=': lambda v, t: v >= t,
             '<=': lambda v, t: v <= t,
             '==': lambda v, t: v == t,
-            '!=': lambda v, t: v != t
+            '!=': lambda v, t: v != t,
         }
-        
         func = operators.get(operator)
-        if func:
-            return func(value, threshold)
-        return False
-    
+        return func(value, threshold) if func else False
+
     @classmethod
     def resolve_alert(cls, alert_id: int) -> bool:
-        """
-        解决告警
-        
-        Args:
-            alert_id: 告警 ID
-            
-        Returns:
-            是否成功
-        """
         alert = Alert.query.get(alert_id)
-        if alert and alert.status == 'firing':
+        if alert and alert.status in {'firing', 'acknowledged'}:
             alert.status = 'resolved'
             alert.resolved_at = datetime.now(timezone.utc)
             db.session.commit()
             return True
         return False
-    
+
     @classmethod
     def acknowledge_alert(cls, alert_id: int, user_id: int) -> bool:
-        """
-        确认告警
-        
-        Args:
-            alert_id: 告警 ID
-            user_id: 用户 ID
-            
-        Returns:
-            是否成功
-        """
         alert = Alert.query.get(alert_id)
-        if alert:
+        if alert and alert.status == 'firing':
             alert.status = 'acknowledged'
             alert.acknowledged_by = user_id
             alert.acknowledged_at = datetime.now(timezone.utc)
             db.session.commit()
             return True
         return False
-    
+
     @classmethod
     def get_active_alerts(cls, level: str = None, limit: int = 100) -> List[Alert]:
-        """
-        获取活跃告警
-        
-        Args:
-            level: 告警级别过滤
-            limit: 返回数量限制
-            
-        Returns:
-            告警列表
-        """
         query = Alert.query.filter(Alert.status.in_(['firing', 'acknowledged']))
-        
         if level:
             query = query.filter(Alert.level == level)
-        
         return query.order_by(Alert.fired_at.desc()).limit(limit).all()
-    
+
     @classmethod
     def get_alert_stats(cls) -> Dict:
-        """
-        获取告警统计
-        
-        Returns:
-            统计信息
-        """
-        # 总告警数
         total = Alert.query.count()
-        
-        # 活跃告警
         firing = Alert.query.filter_by(status='firing').count()
         acknowledged = Alert.query.filter_by(status='acknowledged').count()
-        
-        # 按级别统计
+
         by_level = {}
         for level in ['info', 'warning', 'critical']:
-            count = Alert.query.filter(
-                and_(
-                    Alert.level == level,
-                    Alert.status == 'firing'
-                )
+            by_level[level] = Alert.query.filter(
+                and_(Alert.level == level, Alert.status.in_(['firing', 'acknowledged']))
             ).count()
-            by_level[level] = count
-        
-        # 今日告警
+
         today = datetime.now(timezone.utc).date()
-        today_alerts = Alert.query.filter(
-            db.func.date(Alert.fired_at) == today
-        ).count()
-        
+        today_alerts = Alert.query.filter(db.func.date(Alert.fired_at) == today).count()
+
         return {
             'total': total,
             'firing': firing,
             'acknowledged': acknowledged,
             'by_level': by_level,
-            'today': today_alerts
+            'today': today_alerts,
         }
-    
+
     @classmethod
     def cleanup_old_alerts(cls, retention_days: int = None):
-        """
-        清理旧告警记录
-        
-        Args:
-            retention_days: 保留天数
-        """
         if retention_days is None:
-            retention_days = current_app.config.get('AUDIT_LOG_RETENTION_DAYS', 90)
-        
-        cutoff_date = datetime.now(timezone.utc) - timedelta(days=retention_days)
-        
-        # 删除已解决的旧告警
+            retention_days = current_app.config.get('AUDIT_LOG_RETENTION_DAYS', 180)
+
+        cutoff_date = datetime.now(timezone.utc) - timedelta(days=int(retention_days))
         deleted = Alert.query.filter(
-            and_(
-                Alert.status == 'resolved',
-                Alert.resolved_at < cutoff_date
-            )
-        ).delete()
-        
+            and_(Alert.status == 'resolved', Alert.resolved_at < cutoff_date)
+        ).delete(synchronize_session=False)
         db.session.commit()
         return deleted
 
 
 class ThresholdHelper:
-    """阈值辅助工具"""
-    
     @classmethod
     def get_default_threshold(cls, metric_type: str, level: str = 'warning') -> float:
-        """获取默认阈值"""
-        thresholds = cls.DEFAULT_THRESHOLDS.get(metric_type, {})
+        thresholds = AlertService.DEFAULT_THRESHOLDS.get(metric_type, {})
         return thresholds.get(level, 0)
-    
-    @classmethod
-    def format_metric_value(cls, metric_type: str, value: float) -> str:
-        """格式化指标值显示"""
+
+    @staticmethod
+    def format_metric_value(metric_type: str, value: float) -> str:
         if metric_type in ['cpu', 'memory', 'disk', 'pod_memory']:
             return f'{value:.1f}%'
-        elif metric_type in ['pod_restart']:
-            return f'{int(value)} 次'
-        else:
-            return str(value)
-    
-    @classmethod
-    def get_level_color(cls, level: str) -> str:
-        """获取级别颜色"""
-        colors = {
+        if metric_type == 'pod_restart':
+            return f'{int(value)} times'
+        return str(value)
+
+    @staticmethod
+    def get_level_color(level: str) -> str:
+        return {
             'info': '#17a2b8',
             'warning': '#ffc107',
-            'critical': '#dc3545'
-        }
-        return colors.get(level, '#6c757d')
-    
-    @classmethod
-    def get_level_icon(cls, level: str) -> str:
-        """获取级别图标"""
-        icons = {
+            'critical': '#dc3545',
+        }.get(level, '#6c757d')
+
+    @staticmethod
+    def get_level_icon(level: str) -> str:
+        return {
             'info': 'bi-info-circle',
             'warning': 'bi-exclamation-triangle',
-            'critical': 'bi-exclamation-octagon'
-        }
-        return icons.get(level, 'bi-question-circle')
+            'critical': 'bi-exclamation-octagon',
+        }.get(level, 'bi-question-circle')

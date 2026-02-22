@@ -1,24 +1,26 @@
-from flask import current_app, render_template, request, flash, redirect, url_for
-from flask_login import login_required
+﻿from flask import current_app, flash, redirect, render_template, request, url_for
+from flask_login import current_user, login_required
+
 from . import bp
 from ...utils.k8s_client import (
     K8sClientError,
-    list_nodes,
-    list_namespaces,
-    list_pods,
-    create_pod,
-    update_pod_image,
-    delete_pod,
-    list_services,
-    create_service,
-    update_service,
-    delete_service,
-    list_ingresses,
-    list_configmaps,
     create_configmap,
-    update_configmap,
+    create_pod,
+    create_service,
     delete_configmap,
+    delete_pod,
+    delete_service,
+    list_configmaps,
+    list_ingresses,
+    list_namespaces,
+    list_nodes,
+    list_pods,
+    list_services,
+    update_configmap,
+    update_pod_image,
+    update_service,
 )
+from ...utils.k8s_security import K8sSecurityService
 from ...utils.security import role_required
 
 
@@ -66,6 +68,37 @@ def _namespace_context(selected_ns):
     return namespaces
 
 
+def _guides(*keys):
+    result = []
+    for key in keys:
+        guide = K8sSecurityService.get_operation_guide(key)
+        if guide:
+            result.append(guide)
+    return result
+
+
+def _check_risk_or_redirect(action, ns, target, redirect_endpoint):
+    risk = K8sSecurityService.check_operation_risk(
+        action=action,
+        target=target,
+        namespace=ns,
+        user_role=getattr(current_user, 'role', ''),
+    )
+
+    if not risk['can_execute']:
+        flash(risk.get('message') or 'Operation blocked by role policy.', 'danger')
+        return redirect(url_for(redirect_endpoint, ns=ns))
+
+    if risk.get('warning'):
+        flash(f"Risk warning: {risk['warning']}", 'warning')
+
+    if risk.get('confirmation_required') and request.form.get('risk_ack') != 'yes':
+        flash('High-risk operation requires explicit confirmation.', 'warning')
+        return redirect(url_for(redirect_endpoint, ns=ns))
+
+    return None
+
+
 @bp.route('/nodes')
 @login_required
 def nodes():
@@ -78,7 +111,13 @@ def nodes():
 def pods():
     ns = _clean_namespace(request.args.get('ns', _default_ns()))
     items = _load_items(list_pods, ns)
-    return render_template('k8s/pods.html', items=items, ns=ns, namespaces=_namespace_context(ns))
+    return render_template(
+        'k8s/pods.html',
+        items=items,
+        ns=ns,
+        namespaces=_namespace_context(ns),
+        guides=_guides('get_pod', 'describe_pod', 'logs', 'apply'),
+    )
 
 
 @bp.route('/pods/create', methods=['POST'])
@@ -132,6 +171,10 @@ def delete_pod_action():
         flash('Pod name is required.', 'warning')
         return redirect(url_for('k8s.pods', ns=ns))
 
+    risk_response = _check_risk_or_redirect('delete_pod', ns, name, 'k8s.pods')
+    if risk_response:
+        return risk_response
+
     try:
         delete_pod(ns, name)
         flash(f'Pod {name} deleted.', 'success')
@@ -145,7 +188,13 @@ def delete_pod_action():
 def services():
     ns = _clean_namespace(request.args.get('ns', _default_ns()))
     items = _load_items(list_services, ns)
-    return render_template('k8s/services.html', items=items, ns=ns, namespaces=_namespace_context(ns))
+    return render_template(
+        'k8s/services.html',
+        items=items,
+        ns=ns,
+        namespaces=_namespace_context(ns),
+        guides=_guides('apply', 'scale'),
+    )
 
 
 @bp.route('/services/create', methods=['POST'])
@@ -216,6 +265,10 @@ def delete_service_action():
         flash('Service name is required.', 'warning')
         return redirect(url_for('k8s.services', ns=ns))
 
+    risk_response = _check_risk_or_redirect('delete_service', ns, name, 'k8s.services')
+    if risk_response:
+        return risk_response
+
     try:
         delete_service(ns, name)
         flash(f'Service {name} deleted.', 'success')
@@ -229,7 +282,13 @@ def delete_service_action():
 def configmaps():
     ns = _clean_namespace(request.args.get('ns', _default_ns()))
     items = _load_items(list_configmaps, ns)
-    return render_template('k8s/configmaps.html', items=items, ns=ns, namespaces=_namespace_context(ns))
+    return render_template(
+        'k8s/configmaps.html',
+        items=items,
+        ns=ns,
+        namespaces=_namespace_context(ns),
+        guides=_guides('apply'),
+    )
 
 
 @bp.route('/configmaps/create', methods=['POST'])
@@ -280,6 +339,10 @@ def delete_configmap_action():
         flash('ConfigMap name is required.', 'warning')
         return redirect(url_for('k8s.configmaps', ns=ns))
 
+    risk_response = _check_risk_or_redirect('delete_configmap', ns, name, 'k8s.configmaps')
+    if risk_response:
+        return risk_response
+
     try:
         delete_configmap(ns, name)
         flash(f'ConfigMap {name} deleted.', 'success')
@@ -293,4 +356,10 @@ def delete_configmap_action():
 def ingresses():
     ns = _clean_namespace(request.args.get('ns', _default_ns()))
     items = _load_items(list_ingresses, ns)
-    return render_template('k8s/ingresses.html', items=items, ns=ns, namespaces=_namespace_context(ns))
+    return render_template(
+        'k8s/ingresses.html',
+        items=items,
+        ns=ns,
+        namespaces=_namespace_context(ns),
+        guides=_guides('apply'),
+    )
