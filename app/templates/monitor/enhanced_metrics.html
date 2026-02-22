@@ -1,0 +1,692 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>系统监控 - 运维辅助平台</title>
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/css/bootstrap.min.css" rel="stylesheet">
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.1/font/bootstrap-icons.css" rel="stylesheet">
+    <script src="https://cdn.jsdelivr.net/npm/echarts@5.4.3/dist/echarts.min.js"></script>
+    <style>
+        :root {
+            --color-primary: #3b82f6;
+            --color-success: #10b981;
+            --color-warning: #f59e0b;
+            --color-danger: #ef4444;
+            --color-info: #06b6d4;
+        }
+        
+        body {
+            background: #f1f5f9;
+            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+        }
+        
+        .metric-card {
+            background: #fff;
+            border-radius: 12px;
+            padding: 20px;
+            box-shadow: 0 1px 3px rgba(0,0,0,0.1);
+            transition: transform 0.2s, box-shadow 0.2s;
+        }
+        
+        .metric-card:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 4px 12px rgba(0,0,0,0.15);
+        }
+        
+        .metric-value {
+            font-size: 32px;
+            font-weight: 700;
+            line-height: 1;
+        }
+        
+        .metric-label {
+            font-size: 14px;
+            color: #64748b;
+            margin-top: 8px;
+        }
+        
+        .metric-trend {
+            font-size: 12px;
+            margin-top: 4px;
+        }
+        
+        .trend-up { color: #ef4444; }
+        .trend-down { color: #10b981; }
+        .trend-stable { color: #64748b; }
+        
+        .alert-badge {
+            position: absolute;
+            top: -5px;
+            right: -5px;
+            min-width: 20px;
+            height: 20px;
+            border-radius: 10px;
+            background: #ef4444;
+            color: white;
+            font-size: 11px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            padding: 0 6px;
+        }
+        
+        .chart-container {
+            background: #fff;
+            border-radius: 12px;
+            padding: 20px;
+            box-shadow: 0 1px 3px rgba(0,0,0,0.1);
+        }
+        
+        .chart-error {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            height: 300px;
+            color: #64748b;
+        }
+        
+        .chart-error i {
+            font-size: 48px;
+            margin-bottom: 16px;
+        }
+        
+        .chart-error button {
+            margin-top: 16px;
+        }
+        
+        .status-indicator {
+            display: inline-block;
+            width: 10px;
+            height: 10px;
+            border-radius: 50%;
+            margin-right: 8px;
+        }
+        
+        .status-normal { background: #10b981; }
+        .status-warning { background: #f59e0b; }
+        .status-critical { background: #ef4444; }
+        
+        .gauge-container {
+            width: 100%;
+            height: 200px;
+        }
+        
+        .refresh-indicator {
+            font-size: 12px;
+            color: #94a3b8;
+        }
+        
+        .last-update {
+            font-size: 12px;
+            color: #94a3b8;
+        }
+    </style>
+</head>
+<body>
+    <div class="container-fluid py-4">
+        <!-- 页面头部 -->
+        <div class="d-flex justify-content-between align-items-center mb-4">
+            <div>
+                <h4 class="mb-1">
+                    <i class="bi bi-speedometer2 text-primary"></i>
+                    系统监控
+                </h4>
+                <p class="text-muted mb-0" style="font-size: 14px;">实时监控集群资源状态</p>
+            </div>
+            <div class="d-flex align-items-center gap-3">
+                <span class="last-update" id="lastUpdate">最后更新: --</span>
+                <button class="btn btn-sm btn-outline-primary" onclick="refreshData()">
+                    <i class="bi bi-arrow-clockwise"></i> 刷新
+                </button>
+            </div>
+        </div>
+        
+        <!-- 告警横幅 -->
+        <div class="alert alert-danger d-none" id="alertBanner" role="alert">
+            <i class="bi bi-exclamation-octagon"></i>
+            <strong id="alertCount">0</strong> 个活跃告警
+            <a href="#alerts" class="alert-link float-end">查看详情</a>
+        </div>
+        
+        <!-- 统计卡片 -->
+        <div class="row mb-4">
+            <div class="col-md-3">
+                <div class="metric-card" style="border-left: 4px solid var(--color-primary);">
+                    <div class="d-flex justify-content-between align-items-start">
+                        <div>
+                            <div class="metric-value text-primary" id="cpuValue">--</div>
+                            <div class="metric-label">CPU 使用率</div>
+                            <div class="metric-trend" id="cpuTrend">
+                                <i class="bi bi-dash"></i> --
+                            </div>
+                        </div>
+                        <div class="gauge-container" id="cpuGauge"></div>
+                    </div>
+                </div>
+            </div>
+            <div class="col-md-3">
+                <div class="metric-card" style="border-left: 4px solid var(--color-success);">
+                    <div class="d-flex justify-content-between align-items-start">
+                        <div>
+                            <div class="metric-value text-success" id="memoryValue">--</div>
+                            <div class="metric-label">内存使用率</div>
+                            <div class="metric-trend" id="memoryTrend">
+                                <i class="bi bi-dash"></i> --
+                            </div>
+                        </div>
+                        <div class="gauge-container" id="memoryGauge"></div>
+                    </div>
+                </div>
+            </div>
+            <div class="col-md-3">
+                <div class="metric-card" style="border-left: 4px solid var(--color-warning);">
+                    <div class="d-flex justify-content-between align-items-start">
+                        <div>
+                            <div class="metric-value text-warning" id="diskValue">--</div>
+                            <div class="metric-label">磁盘使用率</div>
+                            <div class="metric-trend" id="diskTrend">
+                                <i class="bi bi-dash"></i> --
+                            </div>
+                        </div>
+                        <div class="gauge-container" id="diskGauge"></div>
+                    </div>
+                </div>
+            </div>
+            <div class="col-md-3">
+                <div class="metric-card" style="border-left: 4px solid var(--color-info);">
+                    <div class="d-flex justify-content-between align-items-start">
+                        <div>
+                            <div class="metric-value text-info" id="podCount">--</div>
+                            <div class="metric-label">运行 Pod 数</div>
+                            <div class="metric-trend" id="podTrend">
+                                <i class="bi bi-dash"></i> --
+                            </div>
+                        </div>
+                        <i class="bi bi-cpu text-info" style="font-size: 48px; opacity: 0.3;"></i>
+                    </div>
+                </div>
+            </div>
+        </div>
+        
+        <!-- 图表区域 -->
+        <div class="row mb-4">
+            <div class="col-lg-8">
+                <div class="chart-container">
+                    <h6 class="mb-3">
+                        <i class="bi bi-graph-up"></i>
+                        资源使用趋势
+                        <span class="refresh-indicator ms-2">
+                            <i class="bi bi-clock"></i> 每30秒自动刷新
+                        </span>
+                    </h6>
+                    <div id="trendChart" style="height: 350px;"></div>
+                </div>
+            </div>
+            <div class="col-lg-4">
+                <div class="chart-container mb-4">
+                    <h6 class="mb-3">
+                        <i class="bi bi-pie-chart"></i>
+                        资源分布
+                    </h6>
+                    <div id="resourcePie" style="height: 200px;"></div>
+                </div>
+                <div class="chart-container">
+                    <h6 class="mb-3">
+                        <i class="bi bi-activity"></i>
+                        告警状态
+                    </h6>
+                    <div id="alertChart" style="height: 150px;"></div>
+                </div>
+            </div>
+        </div>
+        
+        <!-- 节点状态表格 -->
+        <div class="row">
+            <div class="col-12">
+                <div class="chart-container">
+                    <h6 class="mb-3">
+                        <i class="bi bi-diagram-3"></i>
+                        节点状态
+                    </h6>
+                    <div class="table-responsive" style="max-height: 300px; overflow-y: auto;">
+                        <table class="table table-hover" id="nodeTable">
+                            <thead>
+                                <tr>
+                                    <th>节点</th>
+                                    <th>状态</th>
+                                    <th>CPU</th>
+                                    <th>内存</th>
+                                    <th>磁盘</th>
+                                    <th>Pod容量</th>
+                                    <th>最后更新</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                <tr>
+                                    <td colspan="7" class="text-center text-muted py-4">
+                                        <div class="spinner-border spinner-border-sm me-2"></div>
+                                        加载中...
+                                    </td>
+                                </tr>
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+    
+    <script>
+        // 全局配置
+        const CONFIG = {
+            refreshInterval: 30000,  // 30秒刷新
+            maxDataPoints: 60,       // 最多保留60个数据点
+            apiTimeout: 10000,       // API超时10秒
+            thresholds: {
+                cpu: { warning: 70, critical: 85 },
+                memory: { warning: 80, critical: 90 },
+                disk: { warning: 80, critical: 90 }
+            }
+        };
+        
+        // 全局变量
+        let trendChart, cpuGauge, memoryGauge, diskGauge, resourcePie, alertChart;
+        let historicalData = {
+            labels: [],
+            cpu: [],
+            memory: [],
+            disk: []
+        };
+        let isLoading = false;
+        
+        // 初始化
+        document.addEventListener('DOMContentLoaded', function() {
+            initCharts();
+            loadData();
+            // 自动刷新
+            setInterval(refreshData, CONFIG.refreshInterval);
+        });
+        
+        // 初始化图表
+        function initCharts() {
+            // 趋势图
+            const trendContainer = document.getElementById('trendChart');
+            if (trendContainer) {
+                trendChart = echarts.init(trendContainer);
+                trendChart.setOption({
+                    tooltip: {
+                        trigger: 'axis',
+                        formatter: function(params) {
+                            let result = params[0].name + '<br/>';
+                            params.forEach(p => {
+                                result += p.marker + ' ' + p.seriesName + ': ' + p.value + '%<br/>';
+                            });
+                            return result;
+                        }
+                    },
+                    legend: {
+                        data: ['CPU', '内存', '磁盘']
+                    },
+                    grid: {
+                        left: '3%',
+                        right: '4%',
+                        bottom: '3%',
+                        containLabel: true
+                    },
+                    xAxis: {
+                        type: 'category',
+                        boundaryGap: false,
+                        data: []
+                    },
+                    yAxis: {
+                        type: 'value',
+                        min: 0,
+                        max: 100,
+                        axisLabel: {
+                            formatter: '{value}%'
+                        }
+                    },
+                    series: [
+                        {
+                            name: 'CPU',
+                            type: 'line',
+                            smooth: true,
+                            data: [],
+                            lineStyle: { color: '#3b82f6' },
+                            areaStyle: { color: 'rgba(59,130,246,0.1)' }
+                        },
+                        {
+                            name: '内存',
+                            type: 'line',
+                            smooth: true,
+                            data: [],
+                            lineStyle: { color: '#10b981' },
+                            areaStyle: { color: 'rgba(16,185,129,0.1)' }
+                        },
+                        {
+                            name: '磁盘',
+                            type: 'line',
+                            smooth: true,
+                            data: [],
+                            lineStyle: { color: '#f59e0b' },
+                            areaStyle: { color: 'rgba(245,158,11,0.1)' }
+                        }
+                    ]
+                });
+            }
+            
+            // 仪表盘
+            const gaugeOption = function(color, value) {
+                return {
+                    series: [{
+                        type: 'gauge',
+                        startAngle: 180,
+                        endAngle: 0,
+                        center: ['50%', '70%'],
+                        radius: '90%',
+                        min: 0,
+                        max: 100,
+                        splitNumber: 5,
+                        axisLine: {
+                            lineStyle: {
+                                width: 10,
+                                color: [
+                                    [0.7, '#10b981'],
+                                    [0.85, '#f59e0b'],
+                                    [1, '#ef4444']
+                                ]
+                            }
+                        },
+                        pointer: { show: false },
+                        axisTick: { show: false },
+                        splitLine: { show: false },
+                        axisLabel: { show: false },
+                        detail: {
+                            fontSize: 20,
+                            offsetCenter: [0, '-10%'],
+                            formatter: '{value}%',
+                            color: color
+                        },
+                        data: [{ value: value }]
+                    }]
+                };
+            };
+            
+            cpuGauge = echarts.init(document.getElementById('cpuGauge'));
+            cpuGauge.setOption(gaugeOption('#3b82f6', 0));
+            
+            memoryGauge = echarts.init(document.getElementById('memoryGauge'));
+            memoryGauge.setOption(gaugeOption('#10b981', 0));
+            
+            diskGauge = echarts.init(document.getElementById('diskGauge'));
+            diskGauge.setOption(gaugeOption('#f59e0b', 0));
+            
+            // 饼图
+            resourcePie = echarts.init(document.getElementById('resourcePie'));
+            resourcePie.setOption({
+                tooltip: { trigger: 'item' },
+                series: [{
+                    type: 'pie',
+                    radius: ['40%', '70%'],
+                    data: [
+                        { value: 0, name: '已用' },
+                        { value: 0, name: '可用' }
+                    ],
+                    label: {
+                        formatter: '{b}: {d}%'
+                    }
+                }]
+            });
+            
+            // 告警图
+            alertChart = echarts.init(document.getElementById('alertChart'));
+            alertChart.setOption({
+                tooltip: { trigger: 'item' },
+                series: [{
+                    type: 'pie',
+                    radius: ['30%', '60%'],
+                    center: ['50%', '50%'],
+                    data: [
+                        { value: 0, name: '正常', itemStyle: { color: '#10b981' } },
+                        { value: 0, name: '警告', itemStyle: { color: '#f59e0b' } },
+                        { value: 0, name: '严重', itemStyle: { color: '#ef4444' } }
+                    ]
+                }]
+            });
+            
+            // 窗口大小变化时重绘
+            window.addEventListener('resize', function() {
+                trendChart && trendChart.resize();
+                cpuGauge && cpuGauge.resize();
+                memoryGauge && memoryGauge.resize();
+                diskGauge && diskGauge.resize();
+                resourcePie && resourcePie.resize();
+                alertChart && alertChart.resize();
+            });
+        }
+        
+        // 加载数据
+        async function loadData() {
+            if (isLoading) return;
+            isLoading = true;
+            
+            try {
+                // 模拟API调用 - 实际项目中替换为真实API
+                const data = await fetchMetrics();
+                updateUI(data);
+            } catch (error) {
+                console.error('数据加载失败:', error);
+                showError();
+            } finally {
+                isLoading = false;
+            }
+        }
+        
+        // 获取监控数据
+        async function fetchMetrics() {
+            // 模拟API请求
+            return new Promise((resolve) => {
+                setTimeout(() => {
+                    resolve(generateMockData());
+                }, 500);
+            });
+        }
+        
+        // 生成模拟数据
+        function generateMockData() {
+            const now = new Date();
+            const time = now.toLocaleTimeString('zh-CN', { hour: '2-digit', minute: '2-digit' });
+            
+            // 模拟数据波动
+            const cpu = Math.floor(Math.random() * 40) + 30;
+            const memory = Math.floor(Math.random() * 30) + 45;
+            const disk = Math.floor(Math.random() * 20) + 60;
+            const pods = Math.floor(Math.random() * 20) + 30;
+            
+            return {
+                timestamp: time,
+                node: {
+                    name: 'master-01',
+                    status: 'Ready',
+                    cpu: cpu,
+                    memory: memory,
+                    disk: disk,
+                    pods: `${pods}/110`
+                },
+                summary: {
+                    cpu: cpu,
+                    memory: memory,
+                    disk: disk,
+                    pods: pods
+                },
+                alerts: {
+                    firing: Math.floor(Math.random() * 3),
+                    warning: Math.floor(Math.random() * 2),
+                    critical: Math.floor(Math.random() * 2)
+                }
+            };
+        }
+        
+        // 更新UI
+        function updateUI(data) {
+            const now = new Date();
+            document.getElementById('lastUpdate').textContent = 
+                '最后更新: ' + now.toLocaleTimeString('zh-CN');
+            
+            // 更新统计卡片
+            updateMetricCard('cpu', data.summary.cpu);
+            updateMetricCard('memory', data.summary.memory);
+            updateMetricCard('disk', data.summary.disk);
+            updateMetricCard('pod', data.summary.pods, false);
+            
+            // 更新仪表盘
+            cpuGauge.setOption({
+                series: [{ data: [{ value: data.summary.cpu }] }]
+            });
+            memoryGauge.setOption({
+                series: [{ data: [{ value: data.summary.memory }] }]
+            });
+            diskGauge.setOption({
+                series: [{ data: [{ value: data.summary.disk }] }]
+            });
+            
+            // 更新趋势图
+            historicalData.labels.push(data.timestamp);
+            historicalData.cpu.push(data.summary.cpu);
+            historicalData.memory.push(data.summary.memory);
+            historicalData.disk.push(data.summary.disk);
+            
+            // 保持数据点数量
+            if (historicalData.labels.length > CONFIG.maxDataPoints) {
+                historicalData.labels.shift();
+                historicalData.cpu.shift();
+                historicalData.memory.shift();
+                historicalData.disk.shift();
+            }
+            
+            trendChart.setOption({
+                xAxis: { data: historicalData.labels },
+                series: [
+                    { data: historicalData.cpu },
+                    { data: historicalData.memory },
+                    { data: historicalData.disk }
+                ]
+            });
+            
+            // 更新资源饼图
+            const used = data.summary.memory;
+            resourcePie.setOption({
+                series: [{
+                    data: [
+                        { value: used, name: '已用' },
+                        { value: 100 - used, name: '可用' }
+                    ]
+                }]
+            });
+            
+            // 更新告警图
+            const total = data.summary.pods;
+            const normal = Math.max(0, total - data.alerts.firing - data.alerts.warning - data.alerts.critical);
+            alertChart.setOption({
+                series: [{
+                    data: [
+                        { value: normal, name: '正常', itemStyle: { color: '#10b981' } },
+                        { value: data.alerts.warning, name: '警告', itemStyle: { color: '#f59e0b' } },
+                        { value: data.alerts.critical, name: '严重', itemStyle: { color: '#ef4444' } }
+                    ]
+                }]
+            });
+            
+            // 更新节点表格
+            updateNodeTable(data.node);
+            
+            // 更新告警横幅
+            const totalAlerts = data.alerts.firing + data.alerts.warning + data.alerts.critical;
+            const alertBanner = document.getElementById('alertBanner');
+            if (totalAlerts > 0) {
+                alertBanner.classList.remove('d-none');
+                document.getElementById('alertCount').textContent = totalAlerts;
+            } else {
+                alertBanner.classList.add('d-none');
+            }
+        }
+        
+        // 更新指标卡片
+        function updateMetricCard(type, value, isPercent = true) {
+            const suffix = isPercent ? '%' : '';
+            document.getElementById(type + 'Value').textContent = value + suffix;
+            
+            // 更新趋势（模拟）
+            const trend = document.getElementById(type + 'Trend');
+            if (trend) {
+                const randomTrend = Math.random() > 0.5 ? Math.random() * 5 : -Math.random() * 5;
+                if (randomTrend > 1) {
+                    trend.innerHTML = '<i class="bi bi-arrow-up"></i> +' + randomTrend.toFixed(1) + '%';
+                    trend.className = 'metric-trend trend-up';
+                } else if (randomTrend < -1) {
+                    trend.innerHTML = '<i class="bi bi-arrow-down"></i> ' + randomTrend.toFixed(1) + '%';
+                    trend.className = 'metric-trend trend-down';
+                } else {
+                    trend.innerHTML = '<i class="bi bi-dash"></i> 稳定';
+                    trend.className = 'metric-trend trend-stable';
+                }
+            }
+            
+            // 颜色警告
+            const thresholds = CONFIG.thresholds[type];
+            if (thresholds && isPercent) {
+                const card = document.getElementById(type + 'Value').closest('.metric-card');
+                if (value >= thresholds.critical) {
+                    card.style.borderLeftColor = 'var(--color-danger)';
+                } else if (value >= thresholds.warning) {
+                    card.style.borderLeftColor = 'var(--color-warning)';
+                }
+            }
+        }
+        
+        // 更新节点表格
+        function updateNodeTable(node) {
+            const tbody = document.querySelector('#nodeTable tbody');
+            const statusClass = node.status === 'Ready' ? 'status-normal' : 'status-critical';
+            
+            tbody.innerHTML = `
+                <tr>
+                    <td><strong>${node.name}</strong></td>
+                    <td><span class="status-indicator ${statusClass}"></span>${node.status}</td>
+                    <td>${node.cpu}%</td>
+                    <td>${node.memory}%</td>
+                    <td>${node.disk}%</td>
+                    <td>${node.pods}</td>
+                    <td>${new Date().toLocaleTimeString()}</td>
+                </tr>
+            `;
+        }
+        
+        // 刷新数据
+        function refreshData() {
+            loadData();
+        }
+        
+        // 显示错误
+        function showError() {
+            const containers = ['trendChart', 'cpuGauge', 'memoryGauge', 'diskGauge'];
+            containers.forEach(id => {
+                const container = document.getElementById(id);
+                if (container) {
+                    container.innerHTML = `
+                        <div class="chart-error">
+                            <i class="bi bi-wifi-off"></i>
+                            <p>数据获取失败</p>
+                            <button class="btn btn-sm btn-outline-primary" onclick="loadData()">
+                                <i class="bi bi-arrow-clockwise"></i> 点击重试
+                            </button>
+                        </div>
+                    `;
+                }
+            });
+        }
+    </script>
+</body>
+</html>
