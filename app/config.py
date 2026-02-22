@@ -20,19 +20,28 @@ class Config:
     base_dir = os.path.abspath(os.path.dirname(__file__))
     project_root = os.path.abspath(os.path.join(base_dir, os.pardir))
     
-    # ============ 数据库配置 (MySQL) ============
-    # 生产环境使用 MySQL，开发环境可使用 SQLite
-    db_host = os.environ.get('MYSQL_HOST', 'localhost')
+    # ============ 数据库配置 ============
+    # 默认使用 SQLite，如果设置了 MYSQL_HOST 则使用 MySQL
+    db_host = os.environ.get('MYSQL_HOST', '')
     db_port = os.environ.get('MYSQL_PORT', '3306')
     db_user = os.environ.get('MYSQL_USER', 'root')
     db_password = os.environ.get('MYSQL_PASSWORD', '')
     db_name = os.environ.get('MYSQL_DATABASE', 'flask_ops')
     
-    # MySQL 连接配置
-    SQLALCHEMY_DATABASE_URI = os.environ.get(
-        'DATABASE_URL',
-        f'mysql+pymysql://{db_user}:{db_password}@{db_host}:{db_port}/{db_name}?charset=utf8mb4'
-    )
+    # 根据是否配置 MySQL 自动选择数据库
+    if db_host:
+        # 使用 MySQL
+        SQLALCHEMY_DATABASE_URI = os.environ.get(
+            'DATABASE_URL',
+            f'mysql+pymysql://{db_user}:{db_password}@{db_host}:{db_port}/{db_name}?charset=utf8mb4'
+        )
+    else:
+        # 使用 SQLite（开发默认）
+        instance_dir = os.path.join(project_root, 'instance')
+        os.makedirs(instance_dir, exist_ok=True)
+        db_path = os.path.join(instance_dir, 'app.db')
+        SQLALCHEMY_DATABASE_URI = f'sqlite:///{db_path}'
+    
     SQLALCHEMY_TRACK_MODIFICATIONS = False
     
     # 数据库连接池配置 (支持50并发用户)
