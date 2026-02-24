@@ -1,6 +1,6 @@
-﻿{% extends "base.html" %}
+{% extends "base.html" %}
 {% block content %}
-<h3>Ingress Management (Namespace: {{ ns }})</h3>
+<h3><i class="bi bi-signpost-split me-2 text-primary"></i>Ingress 管理（命名空间：{{ ns }}）</h3>
 
 <form class="row g-2 mb-3" method="get">
   <div class="col-md-4">
@@ -10,12 +10,12 @@
       {% endfor %}
     </select>
   </div>
-  <div class="col-md-2"><button class="btn btn-outline-secondary" type="submit">Switch namespace</button></div>
+  <div class="col-md-2"><button class="btn btn-outline-secondary" type="submit">切换命名空间</button></div>
 </form>
 
 {% if guides %}
 <div class="card p-3 mb-3">
-  <h6>Operation Guide</h6>
+  <h6>操作指南</h6>
   {% for guide in guides %}
     <div class="mb-2">
       <div><strong>{{ guide.title }}</strong></div>
@@ -28,7 +28,7 @@
 
 <div class="card p-3 scroll-panel">
   <table class="table table-striped align-middle mb-0">
-    <thead><tr><th>Name</th><th>Class</th><th>Hosts</th><th>Address</th><th>Age</th></tr></thead>
+    <thead><tr><th>名称</th><th>Class</th><th>Hosts</th><th>地址</th><th>运行时长</th></tr></thead>
     <tbody>
       {% for item in items %}
       <tr>
@@ -39,7 +39,7 @@
         <td>{{ item.age or '-' }}</td>
       </tr>
       {% else %}
-      <tr><td colspan="5" class="text-muted">No ingresses found in this namespace.</td></tr>
+      <tr><td colspan="5" class="text-muted">当前命名空间未发现 Ingress。</td></tr>
       {% endfor %}
     </tbody>
   </table>

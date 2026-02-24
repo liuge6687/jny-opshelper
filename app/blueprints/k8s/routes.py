@@ -86,14 +86,14 @@ def _check_risk_or_redirect(action, ns, target, redirect_endpoint):
     )
 
     if not risk['can_execute']:
-        flash(risk.get('message') or 'Operation blocked by role policy.', 'danger')
+        flash(risk.get('message') or '角色策略不允许执行该操作。', 'danger')
         return redirect(url_for(redirect_endpoint, ns=ns))
 
     if risk.get('warning'):
-        flash(f"Risk warning: {risk['warning']}", 'warning')
+        flash(f"风险提示：{risk['warning']}", 'warning')
 
     if risk.get('confirmation_required') and request.form.get('risk_ack') != 'yes':
-        flash('High-risk operation requires explicit confirmation.', 'warning')
+        flash('高风险操作需要显式确认。', 'warning')
         return redirect(url_for(redirect_endpoint, ns=ns))
 
     return None

@@ -16,32 +16,32 @@ class K8sSecurityService:
     HIGH_RISK_ACTIONS = {
         'delete_pod': {
             'risk_level': RiskLevel.HIGH,
-            'warning': 'Deleting a Pod can interrupt traffic or in-flight requests.',
-            'suggestion': 'Check replica count and service endpoints before deleting.',
+            'warning': '删除 Pod 可能中断流量或正在进行中的请求。',
+            'suggestion': '删除前请先确认副本数与 Service 端点状态。',
             'confirmation_required': True,
         },
         'delete_service': {
             'risk_level': RiskLevel.HIGH,
-            'warning': 'Deleting a Service can break cluster or external access.',
-            'suggestion': 'Verify an alternative traffic entry path before deleting.',
+            'warning': '删除 Service 可能导致集群内或外部访问中断。',
+            'suggestion': '删除前请确认已有可替代的流量入口。',
             'confirmation_required': True,
         },
         'delete_configmap': {
             'risk_level': RiskLevel.MEDIUM,
-            'warning': 'Deleting a ConfigMap may cause workloads to use invalid config.',
-            'suggestion': 'Confirm the config is unused or already replaced.',
+            'warning': '删除 ConfigMap 可能导致工作负载使用无效配置。',
+            'suggestion': '请先确认配置已停用或已完成替换。',
             'confirmation_required': True,
         },
         'delete_ingress': {
             'risk_level': RiskLevel.HIGH,
-            'warning': 'Deleting an Ingress breaks external HTTP(S) routing.',
-            'suggestion': 'Prepare a replacement Ingress or DNS fallback first.',
+            'warning': '删除 Ingress 会中断外部 HTTP(S) 路由。',
+            'suggestion': '请先准备替代 Ingress 或 DNS 回退方案。',
             'confirmation_required': True,
         },
         'delete_namespace': {
             'risk_level': RiskLevel.CRITICAL,
-            'warning': 'Deleting a namespace removes all namespaced resources.',
-            'suggestion': 'Back up all manifests and data before continuing.',
+            'warning': '删除命名空间会移除其下全部资源。',
+            'suggestion': '继续前请完整备份 YAML 清单与相关数据。',
             'confirmation_required': True,
         },
     }
@@ -56,34 +56,34 @@ class K8sSecurityService:
 
     OPERATION_GUIDES = {
         'get_pod': {
-            'title': 'View Pod status',
+            'title': '查看 Pod 状态',
             'command': 'kubectl get pods -n <namespace>',
-            'description': 'List Pods in a namespace.',
-            'tips': ['Use -o wide for node/IP details', 'Use -o yaml for full manifest'],
+            'description': '列出指定命名空间下的 Pod。',
+            'tips': ['使用 -o wide 查看节点与 IP 信息', '使用 -o yaml 查看完整资源清单'],
         },
         'describe_pod': {
-            'title': 'Inspect Pod details',
+            'title': '排查 Pod 详情',
             'command': 'kubectl describe pod <pod-name> -n <namespace>',
-            'description': 'Check events and scheduling/runtime issues.',
-            'tips': ['Focus on Events for root cause', 'Check image pull and probes'],
+            'description': '查看事件、调度与运行时异常。',
+            'tips': ['重点关注 Events 字段定位根因', '检查镜像拉取与探针配置'],
         },
         'logs': {
-            'title': 'Read Pod logs',
+            'title': '查看 Pod 日志',
             'command': 'kubectl logs <pod-name> -n <namespace>',
-            'description': 'Read container runtime logs.',
-            'tips': ['Use -f to follow', 'Use --previous for restarted container logs'],
+            'description': '读取容器运行日志。',
+            'tips': ['使用 -f 持续跟踪日志', '重启场景可使用 --previous 查看历史日志'],
         },
         'apply': {
-            'title': 'Apply changes safely',
+            'title': '安全应用变更',
             'command': 'kubectl apply -f <manifest.yaml>',
-            'description': 'Create or update resources declaratively.',
-            'tips': ['Run --dry-run=client first', 'Use --dry-run=server when available'],
+            'description': '以声明式方式创建或更新资源。',
+            'tips': ['先执行 --dry-run=client 预演', '支持时优先使用 --dry-run=server'],
         },
         'scale': {
-            'title': 'Scale workload',
+            'title': '伸缩工作负载',
             'command': 'kubectl scale deployment <name> --replicas=<num> -n <namespace>',
-            'description': 'Adjust workload replicas.',
-            'tips': ['Scale during low traffic window', 'Verify HPA/autoscaler interactions'],
+            'description': '调整副本数量。',
+            'tips': ['尽量在低峰时段扩缩容', '确认 HPA/自动扩缩容策略是否冲突'],
         },
     }
 
@@ -120,10 +120,10 @@ class K8sSecurityService:
         normalized_role = (user_role or '').lower()
         if normalized_role == 'viewer':
             result['can_execute'] = False
-            result['message'] = 'Current role does not allow this operation.'
+            result['message'] = '当前角色不允许执行该操作。'
         elif normalized_role == 'operator' and config['risk_level'] == RiskLevel.CRITICAL:
             result['can_execute'] = False
-            result['message'] = 'Only admin can execute critical cluster-level operations.'
+            result['message'] = '仅管理员可执行集群级高危操作。'
 
         return result
 

@@ -299,7 +299,7 @@ body.sidebar-collapsed .content-area {
   display: flex;
   align-items: center;
   justify-content: center;
-  background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+  background: linear-gradient(135deg, #0f4c81 0%, #0f766e 100%);
 }
 
 /* ---------- 页面标题区 ---------- */
@@ -873,30 +873,94 @@ code {
 /* ---------- 登录页面特殊样式 ---------- */
 .login-container {
   width: 100%;
-  max-width: 420px;
-  padding: 40px;
+  max-width: 640px;
+  padding: 24px;
 }
 
 .login-card {
   background: var(--bg-card);
   border-radius: var(--radius-lg);
   box-shadow: var(--shadow-lg);
-  padding: 40px;
+  padding: 28px;
 }
 
-.login-card .brand {
+.auth-brand {
   justify-content: center;
-  margin-bottom: 32px;
+  margin-bottom: 6px;
 }
 
-.login-card .form-control {
+.auth-subtitle {
+  text-align: center;
+  color: var(--text-secondary);
   margin-bottom: 20px;
+  font-size: 14px;
 }
 
-.login-card .btn {
-  width: 100%;
-  padding: 12px;
-  margin-top: 8px;
+.auth-form-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.auth-form-row .form-label {
+  width: 72px;
+  text-align: right;
+  font-weight: 600;
+}
+
+.auth-form-row .form-control {
+  flex: 1;
+}
+
+.auth-actions {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.auth-actions .btn-primary {
+  flex: 1;
+  padding: 10px 14px;
+}
+
+.auth-note {
+  margin-top: 18px;
+  border-top: 1px solid var(--border-light);
+  padding-top: 14px;
+}
+
+.auth-role-list {
+  display: grid;
+  gap: 6px;
+}
+
+.auth-role-item {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+@media (max-width: 576px) {
+  .auth-form-row {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 6px;
+  }
+
+  .auth-form-row .form-label {
+    width: auto;
+    text-align: left;
+  }
+
+  .auth-actions {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 8px;
+  }
+
+  .auth-actions .btn-link {
+    text-align: center;
+  }
 }
 
 /* ---------- 网格布局辅助类 ---------- */

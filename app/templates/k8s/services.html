@@ -1,6 +1,7 @@
-﻿{% extends "base.html" %}
+{% extends "base.html" %}
 {% block content %}
-<h3>Service Management (Namespace: {{ ns }})</h3>
+{% set can_manage = current_user.role in ['admin', 'operator'] %}
+<h3><i class="bi bi-diagram-2 me-2 text-primary"></i>Service 管理（命名空间：{{ ns }}）</h3>
 
 <form class="row g-2 mb-3" method="get">
   <div class="col-md-4">
@@ -10,12 +11,12 @@
       {% endfor %}
     </select>
   </div>
-  <div class="col-md-2"><button class="btn btn-outline-secondary" type="submit">Switch namespace</button></div>
+  <div class="col-md-2"><button class="btn btn-outline-secondary" type="submit">切换命名空间</button></div>
 </form>
 
 {% if guides %}
 <div class="card p-3 mb-3">
-  <h6>Operation Guide</h6>
+  <h6>操作指南</h6>
   {% for guide in guides %}
     <div class="mb-2">
       <div><strong>{{ guide.title }}</strong></div>
@@ -26,14 +27,19 @@
 </div>
 {% endif %}
 
+{% if not can_manage %}
+<div class="alert alert-info mb-3">当前账号为只读角色，仅可查看 Service 信息。</div>
+{% endif %}
+
+{% if can_manage %}
 <div class="card p-3 mb-3">
-  <h6>Create Service</h6>
+  <h6>创建 Service</h6>
   <form method="post" action="{{ url_for('k8s.create_service_action') }}" class="row g-2">
     <input type="hidden" name="ns" value="{{ ns }}">
-    <div class="col-md-2"><input name="name" class="form-control" placeholder="Service name" required></div>
-    <div class="col-md-3"><textarea name="selector" class="form-control" rows="2" placeholder="Selector key=value per line or comma"></textarea></div>
-    <div class="col-md-2"><input name="port" class="form-control" placeholder="Port" value="80" required></div>
-    <div class="col-md-2"><input name="target_port" class="form-control" placeholder="Target port" value="80" required></div>
+    <div class="col-md-2"><input name="name" class="form-control" placeholder="Service 名称" required></div>
+    <div class="col-md-3"><textarea name="selector" class="form-control" rows="2" placeholder="选择器：每行 key=value 或逗号分隔"></textarea></div>
+    <div class="col-md-2"><input name="port" class="form-control" placeholder="端口" value="80" required></div>
+    <div class="col-md-2"><input name="target_port" class="form-control" placeholder="目标端口" value="80" required></div>
     <div class="col-md-2">
       <select name="service_type" class="form-select">
         <option value="ClusterIP">ClusterIP</option>
@@ -41,13 +47,14 @@
         <option value="LoadBalancer">LoadBalancer</option>
       </select>
     </div>
-    <div class="col-md-1"><button class="btn btn-success w-100" type="submit">Create</button></div>
+    <div class="col-md-1"><button class="btn btn-success w-100" type="submit">创建</button></div>
   </form>
 </div>
+{% endif %}
 
 <div class="card p-3 scroll-panel">
   <table class="table table-striped align-middle mb-0">
-    <thead><tr><th>Name</th><th>Type</th><th>Selector</th><th>Ports</th><th>Actions</th></tr></thead>
+    <thead><tr><th>名称</th><th>类型</th><th>选择器</th><th>端口</th><th>操作</th></tr></thead>
     <tbody>
     {% for item in items %}
       <tr>
@@ -56,6 +63,7 @@
         <td>{{ item.selector_text }}</td>
         <td>{{ item.ports_text }}</td>
         <td>
+          {% if can_manage %}
           <form method="post" action="{{ url_for('k8s.update_service_action') }}" class="row g-2 mb-2">
             <input type="hidden" name="ns" value="{{ ns }}">
             <input type="hidden" name="name" value="{{ item.name }}">
@@ -69,17 +77,20 @@
                 <option value="LoadBalancer" {% if item.type == 'LoadBalancer' %}selected{% endif %}>LoadBalancer</option>
               </select>
             </div>
-            <div class="col-md-12"><button class="btn btn-sm btn-outline-primary" type="submit">Update</button></div>
+            <div class="col-md-12"><button class="btn btn-sm btn-outline-primary" type="submit">更新</button></div>
           </form>
           <form method="post" action="{{ url_for('k8s.delete_service_action') }}">
             <input type="hidden" name="ns" value="{{ ns }}">
             <input type="hidden" name="name" value="{{ item.name }}">
             <div class="form-check mb-2">
               <input class="form-check-input" type="checkbox" name="risk_ack" value="yes" id="ack-delete-service-{{ loop.index }}" required>
-              <label class="form-check-label small" for="ack-delete-service-{{ loop.index }}">I understand this may interrupt service access</label>
+              <label class="form-check-label small" for="ack-delete-service-{{ loop.index }}">我已知晓删除 Service 可能影响访问</label>
             </div>
-            <button class="btn btn-sm btn-outline-danger" type="submit" onclick="return confirm('Confirm deleting this Service?')">Delete</button>
+            <button class="btn btn-sm btn-outline-danger" type="submit" onclick="return confirm('确认删除该 Service 吗？')">删除</button>
           </form>
+          {% else %}
+          <span class="text-muted small">只读</span>
+          {% endif %}
         </td>
       </tr>
     {% endfor %}

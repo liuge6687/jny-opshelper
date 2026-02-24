@@ -1,19 +1,25 @@
 {% extends "base.html" %}
 {% block content %}
-<div class="row justify-content-center">
-  <div class="col-md-4">
-    <h3>登录</h3>
-    <form method="post">
-      <div class="mb-3">
-        <label class="form-label">用户名</label>
-        <input name="username" class="form-control" required>
+<div class="login-container">
+  <div class="login-card">
+    <div class="brand auth-brand">
+      <i class="bi bi-shield-lock"></i>
+      <span>opshelper</span>
+    </div>
+    <p class="auth-subtitle">登录到运维工作台</p>
+    <form method="post" autocomplete="on">
+      <div class="auth-form-row mb-3">
+        <label class="form-label mb-0" for="username">用户名</label>
+        <input id="username" name="username" class="form-control" autocomplete="username" required>
       </div>
-      <div class="mb-3">
-        <label class="form-label">密码</label>
-        <input type="password" name="password" class="form-control" required>
+      <div class="auth-form-row mb-3">
+        <label class="form-label mb-0" for="password">密码</label>
+        <input id="password" type="password" name="password" class="form-control" autocomplete="current-password" required>
       </div>
-      <button class="btn btn-primary" type="submit">登录</button>
-      <a class="btn btn-link" href="{{ url_for('auth.register') }}">去注册</a>
+      <div class="auth-actions">
+        <button class="btn btn-primary" type="submit">进入 opshelper</button>
+        <a class="btn btn-link" href="{{ url_for('auth.register') }}">注册账号</a>
+      </div>
     </form>
   </div>
 </div>

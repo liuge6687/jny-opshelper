@@ -1,20 +1,38 @@
 {% extends "base.html" %}
 {% block content %}
-<div class="row justify-content-center">
-  <div class="col-md-4">
-    <h3>注册</h3>
-    <form method="post">
-      <div class="mb-3">
-        <label class="form-label">用户名</label>
-        <input name="username" class="form-control" required>
+<div class="login-container">
+  <div class="login-card">
+    <div class="brand auth-brand">
+      <i class="bi bi-person-plus"></i>
+      <span>opshelper</span>
+    </div>
+    <p class="auth-subtitle">创建新账号</p>
+    <form method="post" autocomplete="on">
+      <div class="auth-form-row mb-3">
+        <label class="form-label mb-0" for="username">用户名</label>
+        <input id="username" name="username" class="form-control" autocomplete="username" required>
       </div>
-      <div class="mb-3">
-        <label class="form-label">密码</label>
-        <input type="password" name="password" class="form-control" required>
+      <div class="auth-form-row mb-3">
+        <label class="form-label mb-0" for="password">密码</label>
+        <input id="password" type="password" name="password" class="form-control" autocomplete="new-password" required>
       </div>
-      <button class="btn btn-primary" type="submit">创建账号</button>
-      <a class="btn btn-link" href="{{ url_for('auth.login') }}">返回登录</a>
+      <div class="auth-actions">
+        <button class="btn btn-primary" type="submit">创建账号</button>
+        <a class="btn btn-link" href="{{ url_for('auth.login') }}">返回登录</a>
+      </div>
     </form>
+    <div class="auth-note">
+      <h6 class="mb-2">账号与权限说明</h6>
+      <div class="small text-muted mb-2">
+        用户名保存到 <code>users.username</code>，密码使用哈希后保存到 <code>users.password_hash</code>。
+      </div>
+      <div class="auth-role-list">
+        <div class="auth-role-item"><span class="badge text-bg-danger">admin</span><span>可管理全部模块</span></div>
+        <div class="auth-role-item"><span class="badge text-bg-warning">operator</span><span>可执行运维操作，不含管理级能力</span></div>
+        <div class="auth-role-item"><span class="badge text-bg-secondary">viewer</span><span>只读查看</span></div>
+      </div>
+      <div class="small text-muted mt-2">系统内首个注册用户默认为 admin，后续默认 viewer。</div>
+    </div>
   </div>
 </div>
 {% endblock %}

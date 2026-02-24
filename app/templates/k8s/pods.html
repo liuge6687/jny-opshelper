@@ -1,6 +1,7 @@
-﻿{% extends "base.html" %}
+{% extends "base.html" %}
 {% block content %}
-<h3>Pod Management (Namespace: {{ ns }})</h3>
+{% set can_manage = current_user.role in ['admin', 'operator'] %}
+<h3><i class="bi bi-cpu me-2 text-primary"></i>Pod 管理（命名空间：{{ ns }}）</h3>
 
 <form class="row g-2 mb-3" method="get">
   <div class="col-md-4">
@@ -10,13 +11,13 @@
       {% endfor %}
     </select>
   </div>
-  <div class="col-md-2"><button class="btn btn-outline-secondary" type="submit">Switch namespace</button></div>
+  <div class="col-md-2"><button class="btn btn-outline-secondary" type="submit">切换命名空间</button></div>
 </form>
 
 {% if guides %}
 <div class="card p-3 mb-3">
-  <h6>Operation Guide</h6>
-  <div class="small text-muted mb-2">For beginners: verify commands and run dry-run before write operations.</div>
+  <h6>操作指南</h6>
+  <div class="small text-muted mb-2">新手建议：执行写操作前，先核对命令并使用 dry-run 预演。</div>
   {% for guide in guides %}
     <div class="mb-2">
       <div><strong>{{ guide.title }}</strong></div>
@@ -32,20 +33,26 @@
 </div>
 {% endif %}
 
+{% if not can_manage %}
+<div class="alert alert-info mb-3">当前账号为只读角色，仅可查看 Pod 信息。</div>
+{% endif %}
+
+{% if can_manage %}
 <div class="card p-3 mb-3">
-  <h6>Create Pod</h6>
+  <h6>创建 Pod</h6>
   <form method="post" action="{{ url_for('k8s.create_pod_action') }}" class="row g-2">
     <input type="hidden" name="ns" value="{{ ns }}">
-    <div class="col-md-3"><input name="name" class="form-control" placeholder="Pod name" required></div>
-    <div class="col-md-4"><input name="image" class="form-control" placeholder="Image (example: nginx:latest)" required></div>
-    <div class="col-md-3"><textarea name="labels" class="form-control" rows="2" placeholder="Labels: key=value per line or comma separated"></textarea></div>
-    <div class="col-md-2"><button class="btn btn-success w-100" type="submit">Create</button></div>
+    <div class="col-md-3"><input name="name" class="form-control" placeholder="Pod 名称" required></div>
+    <div class="col-md-4"><input name="image" class="form-control" placeholder="镜像（示例：nginx:latest）" required></div>
+    <div class="col-md-3"><textarea name="labels" class="form-control" rows="2" placeholder="标签：每行 key=value 或逗号分隔"></textarea></div>
+    <div class="col-md-2"><button class="btn btn-success w-100" type="submit">创建</button></div>
   </form>
 </div>
+{% endif %}
 
 <div class="card p-3 scroll-panel">
   <table class="table table-striped align-middle mb-0">
-    <thead><tr><th>Name</th><th>Status</th><th>Image</th><th>Labels</th><th>Actions</th></tr></thead>
+    <thead><tr><th>名称</th><th>状态</th><th>镜像</th><th>标签</th><th>操作</th></tr></thead>
     <tbody>
     {% for item in items %}
       <tr>
@@ -54,21 +61,25 @@
         <td>{{ item.image }}</td>
         <td>{{ item.labels_text }}</td>
         <td>
+          {% if can_manage %}
           <form method="post" action="{{ url_for('k8s.update_pod_action') }}" class="row g-2 mb-2">
             <input type="hidden" name="ns" value="{{ ns }}">
             <input type="hidden" name="name" value="{{ item.name }}">
             <div class="col-md-8"><input name="image" class="form-control form-control-sm" value="{{ item.image }}" required></div>
-            <div class="col-md-4"><button class="btn btn-sm btn-outline-primary w-100" type="submit">Update image</button></div>
+            <div class="col-md-4"><button class="btn btn-sm btn-outline-primary w-100" type="submit">更新镜像</button></div>
           </form>
           <form method="post" action="{{ url_for('k8s.delete_pod_action') }}">
             <input type="hidden" name="ns" value="{{ ns }}">
             <input type="hidden" name="name" value="{{ item.name }}">
             <div class="form-check mb-2">
               <input class="form-check-input" type="checkbox" name="risk_ack" value="yes" id="ack-delete-pod-{{ loop.index }}" required>
-              <label class="form-check-label small" for="ack-delete-pod-{{ loop.index }}">I understand this is a high-risk operation</label>
+              <label class="form-check-label small" for="ack-delete-pod-{{ loop.index }}">我已知晓这是高风险操作</label>
             </div>
-            <button class="btn btn-sm btn-outline-danger" type="submit" onclick="return confirm('Confirm deleting this Pod?')">Delete</button>
+            <button class="btn btn-sm btn-outline-danger" type="submit" onclick="return confirm('确认删除该 Pod 吗？')">删除</button>
           </form>
+          {% else %}
+          <span class="text-muted small">只读</span>
+          {% endif %}
         </td>
       </tr>
     {% endfor %}

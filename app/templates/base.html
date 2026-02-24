@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>运维辅助平台</title>
+  <title>opshelper</title>
   <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/css/bootstrap.min.css" rel="stylesheet">
   <link href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.1/font/bootstrap-icons.css" rel="stylesheet">
   <link href="{{ url_for('static', filename='css/app.css') }}" rel="stylesheet">
@@ -12,12 +12,14 @@
   <!-- 顶部导航栏 -->
   <header class="top-header">
     <div class="header-left">
+      {% if current_user.is_authenticated %}
       <button class="btn-toggle-sidebar" id="toggleSidebar">
         <i class="bi bi-list"></i>
       </button>
-      <a class="brand" href="{{ url_for('dashboard.index') }}">
-        <i class="bi bi-hdd-stack"></i>
-        <span class="brand-text">运维辅助平台</span>
+      {% endif %}
+      <a class="brand" href="{% if current_user.is_authenticated %}{{ url_for('dashboard.index') }}{% else %}{{ url_for('auth.login') }}{% endif %}">
+        <i class="bi bi-shield-check"></i>
+        <span class="brand-text">opshelper</span>
       </a>
     </div>
     {% if current_user.is_authenticated %}
@@ -25,7 +27,15 @@
       <div class="user-info">
         <i class="bi bi-person-circle"></i>
         <span>{{ current_user.username }}</span>
-        <span class="badge bg-secondary">{{ current_user.role }}</span>
+        <span class="badge bg-secondary">
+          {% if current_user.role == 'admin' %}
+            管理员
+          {% elif current_user.role == 'operator' %}
+            运维
+          {% else %}
+            只读
+          {% endif %}
+        </span>
       </div>
       <a class="btn-logout" href="{{ url_for('auth.logout') }}" title="退出登录">
         <i class="bi bi-box-arrow-right"></i>
@@ -87,8 +97,8 @@
             <span>Pods</span>
           </a>
           <a class="nav-item" href="{{ url_for('k8s.services') }}">
-            <i class="bi bi-network"></i>
-            <span>Services</span>
+            <i class="bi bi-diagram-2"></i>
+            <span>Service</span>
           </a>
           <a class="nav-item" href="{{ url_for('k8s.configmaps') }}">
             <i class="bi bi-file-earmark-code"></i>
@@ -100,6 +110,7 @@
           </a>
         </div>
 
+        {% if current_user.role == 'admin' %}
         <div class="nav-section">
           <div class="nav-section-title">
             <i class="bi bi-journal-text"></i>
@@ -110,6 +121,7 @@
             <span>日志记录</span>
           </a>
         </div>
+        {% endif %}
       </nav>
     </aside>
 
