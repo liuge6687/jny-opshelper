@@ -1,74 +1,51 @@
 {% extends "base.html" %}
 {% block content %}
-
-<!-- 页面标题区 -->
-<div class="page-header">
+<div class="page-header d-flex justify-content-between align-items-center">
   <div>
-    <h2 class="page-title">
-      <i class="bi bi-folder2-open"></i>
-      文件浏览器
-    </h2>
-    <div class="page-breadcrumb">
-      <a href="{{ url_for('dashboard.index') }}">首页</a>
-      <span>/</span>
-      <span>服务器管理</span>
-      <span>/</span>
-      <span>文件浏览器</span>
+    <h2 class="page-title mb-1"><i class="bi bi-folder2-open"></i> 文件浏览器</h2>
+    <div class="text-secondary small">
+      {% for crumb in breadcrumbs %}
+        {% if loop.last %}
+          <span>{{ crumb.name }}</span>
+        {% else %}
+          <a href="{{ url_for('system.file_browser', subpath=crumb.path) }}">{{ crumb.name }}</a>
+          <span>/</span>
+        {% endif %}
+      {% endfor %}
     </div>
   </div>
-  <div>
-    <a href="{{ url_for('system.file_browser') }}" class="btn btn-sm btn-outline-secondary">
-      <i class="bi bi-house"></i> 返回根目录
+  <div class="d-flex gap-2">
+    <a href="{{ url_for('system.file_browser') }}" class="btn btn-outline-secondary btn-sm">
+      <i class="bi bi-house"></i> 根目录
     </a>
+    {% if can_write %}
+    <button class="btn btn-primary btn-sm" data-bs-toggle="modal" data-bs-target="#uploadModal">
+      <i class="bi bi-upload"></i> 上传
+    </button>
+    {% endif %}
   </div>
 </div>
 
-<!-- 当前路径显示 -->
-<div class="card mb-3">
-  <div class="card-body py-2">
-    <div class="d-flex align-items-center gap-2">
-      <i class="bi bi-folder2 text-warning"></i>
-      <span class="text-secondary">当前目录：</span>
-      <nav aria-label="breadcrumb" style="margin-bottom: 0;">
-        <ol class="breadcrumb mb-0" style="background: transparent;">
-          {% for crumb in breadcrumbs %}
-            {% if loop.last %}
-              <li class="breadcrumb-item active" aria-current="page">
-                <i class="bi bi-folder"></i> {{ crumb.name }}
-              </li>
-            {% else %}
-              <li class="breadcrumb-item">
-                <a href="{{ url_for('system.file_browser', subpath=crumb.path) }}">{{ crumb.name }}</a>
-              </li>
-            {% endif %}
-          {% endfor %}
-        </ol>
-      </nav>
-    </div>
-  </div>
-</div>
-
-<!-- 返回上级按钮 -->
 {% if parent_path %}
 <div class="mb-3">
-  <a href="{{ url_for('system.file_browser', subpath=parent_path) }}" class="btn btn-outline-secondary">
-    <i class="bi bi-arrow-up"></i> 返回上级目录
+  <a href="{{ url_for('system.file_browser', subpath=parent_path) }}" class="btn btn-outline-secondary btn-sm">
+    <i class="bi bi-arrow-up"></i> 上级目录
   </a>
 </div>
 {% endif %}
 
-<!-- 文件列表 -->
 <div class="card">
   <div class="card-body p-0">
     {% if items %}
-    <div class="table-container" style="max-height: 500px;">
-      <table class="table" id="fileTable">
+    <div class="table-responsive">
+      <table class="table mb-0 align-middle">
         <thead>
           <tr>
-            <th style="width: 50px;">类型</th>
-            <th>文件名</th>
-            <th style="width: 120px;">大小</th>
-            <th style="width: 180px;">修改时间</th>
+            <th style="width: 56px;">类型</th>
+            <th>名称</th>
+            <th style="width: 140px;">大小</th>
+            <th style="width: 200px;">修改时间</th>
+            <th style="width: 320px;">操作</th>
           </tr>
         </thead>
         <tbody>
@@ -76,47 +53,205 @@
           <tr>
             <td class="text-center">
               {% if item.is_dir %}
-                <i class="bi bi-folder-fill text-warning" style="font-size: 18px;"></i>
+                <i class="bi bi-folder-fill text-warning"></i>
               {% else %}
-                <i class="bi bi-file-earmark text-secondary" style="font-size: 18px;"></i>
+                <i class="bi bi-file-earmark text-secondary"></i>
               {% endif %}
             </td>
             <td>
               {% if item.is_dir %}
-                <a href="{{ url_for('system.file_browser', subpath=item.relative_path) }}" class="text-decoration-none">
+                <a class="text-decoration-none" href="{{ url_for('system.file_browser', subpath=item.relative_path) }}">
                   <strong>{{ item.name }}</strong>
                 </a>
               {% else %}
-                <span>{{ item.name }}</span>
+                {{ item.name }}
               {% endif %}
             </td>
-            <td>
-              {% if item.is_dir %}
-                <span class="text-secondary">-</span>
-              {% else %}
-                <span>{{ format_size(item.size) }}</span>
-              {% endif %}
-            </td>
+            <td>{{ '-' if item.is_dir else format_size(item.size) }}</td>
             <td>{{ item.modified }}</td>
+            <td>
+              <div class="d-flex gap-2 flex-wrap">
+                {% if item.is_dir %}
+                <a class="btn btn-sm btn-outline-primary" href="{{ url_for('system.file_browser', subpath=item.relative_path) }}">
+                  <i class="bi bi-folder2-open"></i> 打开
+                </a>
+                {% else %}
+                <button class="btn btn-sm btn-outline-info js-preview" data-path="{{ item.path }}">
+                  <i class="bi bi-eye"></i> 预览
+                </button>
+                <a class="btn btn-sm btn-outline-success" href="{{ url_for('files.download_file') }}?path={{ item.path | urlencode }}">
+                  <i class="bi bi-download"></i> 下载
+                </a>
+                {% endif %}
+                {% if can_delete %}
+                <button class="btn btn-sm btn-outline-danger js-delete" data-path="{{ item.path }}" data-name="{{ item.name }}">
+                  <i class="bi bi-trash"></i> 删除
+                </button>
+                {% endif %}
+              </div>
+            </td>
           </tr>
           {% endfor %}
         </tbody>
       </table>
     </div>
     {% else %}
-    <div class="empty-state">
-      <i class="bi bi-folder-x"></i>
-      <h4>目录为空</h4>
-      <p>该目录下没有文件或子目录</p>
+    <div class="p-4 text-center text-secondary">
+      <i class="bi bi-folder-x fs-3"></i>
+      <div class="mt-2">目录为空</div>
     </div>
     {% endif %}
   </div>
 </div>
 
-<!-- 提示信息 -->
-<div class="alert alert-info mt-3">
-  <i class="bi bi-info-circle"></i>
-  <strong>只读模式</strong>：此浏览器仅提供查看功能，不允许删除或修改文件。
+<div class="modal fade" id="uploadModal" tabindex="-1" aria-hidden="true">
+  <div class="modal-dialog">
+    <div class="modal-content">
+      <form id="uploadForm">
+        <div class="modal-header">
+          <h5 class="modal-title">上传文件</h5>
+          <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+        </div>
+        <div class="modal-body">
+          <input type="hidden" name="path" value="{{ current_abs_path }}">
+          <div class="mb-2 text-secondary small">上传到：{{ current_abs_path }}</div>
+          <input class="form-control" type="file" name="file" required>
+          <div class="form-text">单文件最大 10MB。</div>
+        </div>
+        <div class="modal-footer">
+          <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">取消</button>
+          <button type="submit" class="btn btn-primary">上传</button>
+        </div>
+      </form>
+    </div>
+  </div>
 </div>
 
+<div class="modal fade" id="previewModal" tabindex="-1" aria-hidden="true">
+  <div class="modal-dialog modal-xl modal-dialog-scrollable">
+    <div class="modal-content">
+      <div class="modal-header">
+        <h5 class="modal-title" id="previewTitle">文件预览</h5>
+        <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+      </div>
+      <div class="modal-body">
+        <pre id="previewText" class="d-none border rounded p-3 bg-light mb-0" style="max-height: 70vh;"></pre>
+        <img id="previewImage" class="d-none img-fluid rounded border" alt="preview">
+        <iframe id="previewPdf" class="d-none w-100 border rounded" style="height: 75vh;" title="pdf preview"></iframe>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+window.addEventListener('load', () => {
+  if (!window.bootstrap) return;
+  const previewModalEl = document.getElementById('previewModal');
+  const previewModal = previewModalEl ? new bootstrap.Modal(previewModalEl) : null;
+  const uploadModalEl = document.getElementById('uploadModal');
+  const uploadModal = uploadModalEl ? bootstrap.Modal.getOrCreateInstance(uploadModalEl) : null;
+
+  const previewTitle = document.getElementById('previewTitle');
+  const previewText = document.getElementById('previewText');
+  const previewImage = document.getElementById('previewImage');
+  const previewPdf = document.getElementById('previewPdf');
+
+  const resetPreview = () => {
+    previewText.classList.add('d-none');
+    previewImage.classList.add('d-none');
+    previewPdf.classList.add('d-none');
+    previewText.textContent = '';
+    previewImage.src = '';
+    previewPdf.src = '';
+  };
+
+  const parseApiError = async (response) => {
+    try {
+      const payload = await response.json();
+      return payload?.error?.message || `HTTP ${response.status}`;
+    } catch (_err) {
+      return `HTTP ${response.status}`;
+    }
+  };
+
+  document.querySelectorAll('.js-preview').forEach((btn) => {
+    btn.addEventListener('click', async () => {
+      const filePath = btn.dataset.path;
+      if (!filePath) return;
+
+      resetPreview();
+      previewTitle.textContent = `文件预览 - ${filePath}`;
+      const endpoint = `/files/preview?path=${encodeURIComponent(filePath)}`;
+      const response = await fetch(endpoint, { cache: 'no-store' });
+      if (!response.ok) {
+        alert(await parseApiError(response));
+        return;
+      }
+
+      const contentType = (response.headers.get('Content-Type') || '').toLowerCase();
+      if (contentType.startsWith('text/plain') || contentType.startsWith('application/json')) {
+        const text = await response.text();
+        if (contentType.startsWith('application/json')) {
+          try {
+            previewText.textContent = JSON.stringify(JSON.parse(text), null, 2);
+          } catch (_err) {
+            previewText.textContent = text;
+          }
+        } else {
+          previewText.textContent = text;
+        }
+        previewText.classList.remove('d-none');
+      } else if (contentType.startsWith('image/')) {
+        previewImage.src = endpoint;
+        previewImage.classList.remove('d-none');
+      } else if (contentType.startsWith('application/pdf')) {
+        previewPdf.src = endpoint;
+        previewPdf.classList.remove('d-none');
+      } else {
+        alert('不支持该文件类型预览');
+        return;
+      }
+
+      previewModal.show();
+    });
+  });
+
+  document.querySelectorAll('.js-delete').forEach((btn) => {
+    btn.addEventListener('click', async () => {
+      const filePath = btn.dataset.path;
+      const fileName = btn.dataset.name || filePath;
+      if (!filePath) return;
+      if (!confirm(`确认删除 ${fileName} 吗？`)) return;
+
+      const response = await fetch(`/files/delete?path=${encodeURIComponent(filePath)}`, {
+        method: 'DELETE',
+      });
+      if (!response.ok) {
+        alert(await parseApiError(response));
+        return;
+      }
+      window.location.reload();
+    });
+  });
+
+  const uploadForm = document.getElementById('uploadForm');
+  if (uploadForm) {
+    uploadForm.addEventListener('submit', async (event) => {
+      event.preventDefault();
+      const formData = new FormData(uploadForm);
+      const response = await fetch('/files/upload', {
+        method: 'POST',
+        body: formData,
+      });
+      if (!response.ok) {
+        alert(await parseApiError(response));
+        return;
+      }
+      uploadForm.reset();
+      if (uploadModal) uploadModal.hide();
+      window.location.reload();
+    });
+  }
+});
+</script>
 {% endblock %}

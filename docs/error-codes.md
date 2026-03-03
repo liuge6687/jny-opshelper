@@ -18,6 +18,7 @@ This file defines stable error codes for API responses.
 - `FILE_DELETE_FAILED`: File delete operation failed.
 - `FILE_TOO_LARGE`: File exceeds configured read size limit.
 - `FILE_LIST_FAILED`: Directory listing failed.
+- `FILE_PREVIEW_UNSUPPORTED`: File type cannot be previewed inline.
 
 ## Jobs
 

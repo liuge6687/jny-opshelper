@@ -81,6 +81,9 @@ class Config:
 
     # File browser
     FILE_BROWSER_ROOT = os.environ.get('FILE_BROWSER_ROOT', '/mnt/shared')
+    FILE_READ_MAX_BYTES = int(os.environ.get('FILE_READ_MAX_BYTES', 1024 * 1024))
+    FILE_PREVIEW_MAX_BYTES = int(os.environ.get('FILE_PREVIEW_MAX_BYTES', FILE_READ_MAX_BYTES))
+    FILE_UPLOAD_MAX_BYTES = int(os.environ.get('FILE_UPLOAD_MAX_BYTES', 10 * 1024 * 1024))
     DIRECTORY_HEALTH_PATHS = _env_list('DIRECTORY_HEALTH_PATHS') or _default_directory_health_paths()
     DIRECTORY_HEALTH_ALLOWED_ROOTS = (
         _env_list('DIRECTORY_HEALTH_ALLOWED_ROOTS') or _default_directory_health_roots()

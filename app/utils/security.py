@@ -62,8 +62,10 @@ def _rbac_error(code, message, status, details=None):
         error_payload = {
             'code': code,
             'message': message,
+            'detail': '',
         }
         if details is not None:
+            error_payload['detail'] = details if isinstance(details, str) else str(details)
             error_payload['details'] = details
         return (
             jsonify(
@@ -117,6 +119,10 @@ def rbac_required(
             if not current_user.is_authenticated:
                 _audit_rbac_decision(required, namespace='', allowed=False, reason='AUTH_UNAUTHORIZED')
                 return _rbac_error('AUTH_UNAUTHORIZED', 'Authentication required.', 401)
+
+            if all(code == 'file.read' for code in required):
+                _audit_rbac_decision(required, namespace='', allowed=True, reason='AUTH_ONLY_FILE_READ')
+                return fn(*args, **kwargs)
 
             namespace = _extract_namespace(namespace_arg=namespace_arg)
             has_permission = any(

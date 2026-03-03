@@ -1,7 +1,7 @@
 import os
 from functools import wraps
 
-from flask import jsonify, request
+from flask import current_app, jsonify, request
 from flask_login import current_user
 
 from .audit import log_action
@@ -13,8 +13,10 @@ _OP_TO_FLAG = {
     'delete': 'can_delete',
 }
 
+DEFAULT_FORBIDDEN_PATHS = ('/etc', '/root', '/proc', '/sys')
 
-def file_error(code, message, status=403):
+
+def file_error(code, message, status=403, detail=''):
     return (
         jsonify(
             {
@@ -22,6 +24,7 @@ def file_error(code, message, status=403):
                 'error': {
                     'code': code,
                     'message': message,
+                    'detail': detail or '',
                 },
             }
         ),
@@ -46,6 +49,34 @@ def is_path_within_base(path, base_path):
 
     base_prefix = normalized_base if normalized_base.endswith(os.path.sep) else normalized_base + os.path.sep
     return normalized_path.startswith(base_prefix)
+
+
+def safe_path(raw_path, default_path=''):
+    sandbox_root = resolve_absolute_real_path(current_app.config.get('FILE_BROWSER_ROOT', '/mnt/shared'))
+    if not os.path.isdir(sandbox_root):
+        raise ValueError(f'Sandbox root does not exist: {sandbox_root}')
+
+    text = (raw_path or '').strip()
+    if not text or text in {'/', '\\'}:
+        if default_path:
+            candidate = os.path.join(sandbox_root, str(default_path).lstrip('/\\'))
+        else:
+            candidate = sandbox_root
+    elif os.path.isabs(text):
+        candidate = text
+    else:
+        candidate = os.path.join(sandbox_root, text)
+
+    normalized = resolve_absolute_real_path(candidate)
+    if not is_path_within_base(normalized, sandbox_root):
+        raise ValueError('Path is outside sandbox')
+
+    for forbidden in DEFAULT_FORBIDDEN_PATHS:
+        forbidden_real = resolve_absolute_real_path(forbidden)
+        if is_path_within_base(normalized, forbidden_real):
+            raise ValueError('Path is forbidden')
+
+    return normalized
 
 
 def _role_file_acls(user):
