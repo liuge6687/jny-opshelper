@@ -9,6 +9,25 @@ def utcnow():
     return datetime.now(timezone.utc)
 
 
+LEGACY_TO_RBAC_ROLE_CODE = {
+    'admin': 'super_admin',
+    'operator': 'ops_engineer',
+    'viewer': 'read_only',
+}
+
+RBAC_TO_LEGACY_ROLE_NAME = {
+    'super_admin': 'admin',
+    'ops_engineer': 'operator',
+    'read_only': 'viewer',
+}
+
+RBAC_DEFAULT_NAMESPACE_ALLOWLIST = {
+    'super_admin': ['*'],
+    'ops_engineer': ['*'],
+    'read_only': ['default'],
+}
+
+
 class Role(db.Model):
     __tablename__ = 'roles'
 
@@ -73,6 +92,50 @@ class Role(db.Model):
         return self.name
 
 
+class RbacRole(db.Model):
+    __tablename__ = 'role'
+
+    id = db.Column(db.Integer, primary_key=True)
+    code = db.Column(db.String(64), unique=True, nullable=False, index=True)
+    name = db.Column(db.String(64), nullable=False)
+    description = db.Column(db.String(255), nullable=True)
+    is_active = db.Column(db.Boolean, default=True, nullable=False)
+
+    created_at = db.Column(db.DateTime, default=utcnow)
+    updated_at = db.Column(db.DateTime, default=utcnow, onupdate=utcnow)
+
+    role_permissions = db.relationship('RolePermission', back_populates='role', lazy='selectin')
+    user_roles = db.relationship('UserRole', back_populates='role', lazy='selectin')
+    file_acls = db.relationship('FileAcl', back_populates='role', lazy='selectin', cascade='all, delete-orphan')
+
+
+class Permission(db.Model):
+    __tablename__ = 'permission'
+
+    id = db.Column(db.Integer, primary_key=True)
+    code = db.Column(db.String(128), unique=True, nullable=False, index=True)
+    module = db.Column(db.String(64), nullable=False, index=True)
+    action = db.Column(db.String(64), nullable=False, index=True)
+    description = db.Column(db.String(255), nullable=True)
+    is_active = db.Column(db.Boolean, default=True, nullable=False)
+
+    created_at = db.Column(db.DateTime, default=utcnow)
+    updated_at = db.Column(db.DateTime, default=utcnow, onupdate=utcnow)
+
+    role_permissions = db.relationship('RolePermission', back_populates='permission', lazy='selectin')
+
+
+class RolePermission(db.Model):
+    __tablename__ = 'role_permission'
+
+    role_id = db.Column(db.Integer, db.ForeignKey('role.id'), primary_key=True)
+    permission_id = db.Column(db.Integer, db.ForeignKey('permission.id'), primary_key=True)
+    created_at = db.Column(db.DateTime, default=utcnow)
+
+    role = db.relationship('RbacRole', back_populates='role_permissions')
+    permission = db.relationship('Permission', back_populates='role_permissions')
+
+
 class User(UserMixin, db.Model):
     __tablename__ = 'users'
 
@@ -89,12 +152,25 @@ class User(UserMixin, db.Model):
     last_login = db.Column(db.DateTime)
 
     role_rel = db.relationship('Role', backref='users', lazy=True)
+    user_roles = db.relationship(
+        'UserRole',
+        back_populates='user',
+        lazy='selectin',
+        cascade='all, delete-orphan',
+    )
 
     _pending_role_name = None
 
     @property
     def role_name(self):
-        return self.role_rel.name if self.role_rel else 'viewer'
+        if self.role_rel:
+            return self.role_rel.name
+        for binding in self.get_active_user_roles():
+            role_code = getattr(binding.role, 'code', '')
+            mapped = RBAC_TO_LEGACY_ROLE_NAME.get(role_code)
+            if mapped:
+                return mapped
+        return 'viewer'
 
     @property
     def role(self):
@@ -106,6 +182,7 @@ class User(UserMixin, db.Model):
         if isinstance(value, Role):
             self.role_rel = value
             self._pending_role_name = None
+            self._ensure_default_rbac_binding(getattr(value, 'name', ''))
             return
 
         role_name = (value or '').strip().lower()
@@ -116,6 +193,7 @@ class User(UserMixin, db.Model):
         if role_obj:
             self.role_rel = role_obj
             self._pending_role_name = None
+            self._ensure_default_rbac_binding(role_name)
         else:
             default_permissions = Role.get_default_permissions(role_name)
             if default_permissions:
@@ -128,6 +206,7 @@ class User(UserMixin, db.Model):
                 db.session.flush()
                 self.role_rel = role_obj
                 self._pending_role_name = None
+                self._ensure_default_rbac_binding(role_name)
             else:
                 self._pending_role_name = role_name
 
@@ -147,18 +226,85 @@ class User(UserMixin, db.Model):
                 db.session.flush()
         if role_obj:
             self.role_rel = role_obj
+            self._ensure_default_rbac_binding(self._pending_role_name)
         self._pending_role_name = None
 
     def has_permission(self, permission):
         if self.is_superuser:
             return True
+        if self.has_rbac_permission(permission):
+            return True
         if self.role_rel and self.role_rel.has_permission(permission):
             return True
+        return False
+
+    def _ensure_default_rbac_binding(self, legacy_role_name):
+        role_code = LEGACY_TO_RBAC_ROLE_CODE.get((legacy_role_name or '').strip().lower())
+        if not role_code:
+            return
+
+        with db.session.no_autoflush:
+            role_obj = RbacRole.query.filter_by(code=role_code).first()
+        if role_obj is None:
+            role_obj = RbacRole(code=role_code, name=role_code, description='Auto-created RBAC role')
+            db.session.add(role_obj)
+
+        for binding in self.user_roles:
+            binding_role_code = getattr(binding.role, 'code', None)
+            if binding.role_id == role_obj.id or binding_role_code == role_code:
+                return
+
+        allowlist = RBAC_DEFAULT_NAMESPACE_ALLOWLIST.get(role_code, ['default'])
+        self.user_roles.append(UserRole(role=role_obj, namespace_allowlist=list(allowlist)))
+
+    def get_active_user_roles(self):
+        return [
+            binding
+            for binding in (self.user_roles or [])
+            if binding.is_active and binding.role and binding.role.is_active
+        ]
+
+    def has_rbac_permission(self, permission_code, namespace=None):
+        if self.is_superuser:
+            return True
+
+        permission_code = (permission_code or '').strip()
+        if not permission_code:
+            return False
+
+        target_ns = (namespace or '').strip()
+        for binding in self.get_active_user_roles():
+            role = binding.role
+            role_perm_codes = {
+                rp.permission.code
+                for rp in (role.role_permissions or [])
+                if rp.permission and rp.permission.is_active
+            }
+            if permission_code not in role_perm_codes and '*' not in role_perm_codes:
+                continue
+
+            if not target_ns:
+                return True
+
+            allowlist = set(binding.namespace_allowlist or [])
+            if '*' in allowlist or target_ns in allowlist:
+                return True
+
         return False
 
     def can_access_namespace(self, namespace):
         if self.is_superuser:
             return True
+        target_ns = (namespace or '').strip()
+        if not target_ns:
+            return True
+        bindings = self.get_active_user_roles()
+        if bindings:
+            for binding in bindings:
+                allowlist = set(binding.namespace_allowlist or [])
+                if '*' in allowlist or target_ns in allowlist:
+                    return True
+            return False
         if self.role_name in {'admin', 'operator'}:
             return True
         return namespace in {'default', None, ''}
@@ -176,6 +322,134 @@ class User(UserMixin, db.Model):
         if include_sensitive:
             data['is_superuser'] = self.is_superuser
         return data
+
+
+class UserRole(db.Model):
+    __tablename__ = 'user_role'
+
+    id = db.Column(db.Integer, primary_key=True)
+    user_id = db.Column(db.Integer, db.ForeignKey('users.id'), nullable=False, index=True)
+    role_id = db.Column(db.Integer, db.ForeignKey('role.id'), nullable=False, index=True)
+    namespace_allowlist = db.Column(db.JSON, default=list)
+    is_active = db.Column(db.Boolean, default=True, nullable=False)
+
+    created_at = db.Column(db.DateTime, default=utcnow)
+    updated_at = db.Column(db.DateTime, default=utcnow, onupdate=utcnow)
+
+    user = db.relationship('User', back_populates='user_roles')
+    role = db.relationship('RbacRole', back_populates='user_roles')
+
+    __table_args__ = (db.UniqueConstraint('user_id', 'role_id', name='uq_user_role_user_role'),)
+
+
+class FileAcl(db.Model):
+    __tablename__ = 'file_acl'
+
+    id = db.Column(db.Integer, primary_key=True)
+    role_id = db.Column(db.Integer, db.ForeignKey('role.id'), nullable=False, index=True)
+    base_path = db.Column(db.String(1024), nullable=False)
+    can_read = db.Column(db.Boolean, default=False, nullable=False)
+    can_write = db.Column(db.Boolean, default=False, nullable=False)
+    can_delete = db.Column(db.Boolean, default=False, nullable=False)
+
+    created_at = db.Column(db.DateTime, default=utcnow)
+    updated_at = db.Column(db.DateTime, default=utcnow, onupdate=utcnow)
+
+    role = db.relationship('RbacRole', back_populates='file_acls')
+
+    __table_args__ = (db.UniqueConstraint('role_id', 'base_path', name='uq_file_acl_role_base_path'),)
+
+
+class JobTemplate(db.Model):
+    __tablename__ = 'job_templates'
+
+    id = db.Column(db.Integer, primary_key=True)
+    code = db.Column(db.String(64), unique=True, nullable=False, index=True)
+    name = db.Column(db.String(128), nullable=False)
+    description = db.Column(db.String(255))
+    required_permission = db.Column(db.String(128), nullable=False)
+    handler = db.Column(db.String(64), nullable=False)
+    default_params = db.Column(db.JSON, default=dict)
+    is_active = db.Column(db.Boolean, default=True, nullable=False)
+
+    created_at = db.Column(db.DateTime, default=utcnow)
+    updated_at = db.Column(db.DateTime, default=utcnow, onupdate=utcnow)
+
+
+class JobRun(db.Model):
+    __tablename__ = 'job_runs'
+
+    id = db.Column(db.Integer, primary_key=True)
+    template_id = db.Column(db.Integer, db.ForeignKey('job_templates.id'), nullable=False, index=True)
+    user_id = db.Column(db.Integer, db.ForeignKey('users.id'), nullable=True, index=True)
+    username = db.Column(db.String(64), nullable=True)
+
+    status = db.Column(db.String(16), default='pending', nullable=False, index=True)
+    params = db.Column(db.JSON, default=dict)
+    result_payload = db.Column(db.JSON, default=dict)
+    result_message = db.Column(db.String(255))
+    duration_ms = db.Column(db.Integer, nullable=True)
+
+    started_at = db.Column(db.DateTime, nullable=True)
+    finished_at = db.Column(db.DateTime, nullable=True)
+    created_at = db.Column(db.DateTime, default=utcnow, index=True)
+    updated_at = db.Column(db.DateTime, default=utcnow, onupdate=utcnow)
+
+    template = db.relationship('JobTemplate', backref='runs', lazy=True)
+    user = db.relationship('User', backref='job_runs', lazy=True)
+
+    def to_dict(self):
+        return {
+            'id': self.id,
+            'template_id': self.template_id,
+            'template_code': self.template.code if self.template else None,
+            'template_name': self.template.name if self.template else None,
+            'user_id': self.user_id,
+            'username': self.username,
+            'status': self.status,
+            'params': self.params or {},
+            'result_payload': self.result_payload or {},
+            'result_message': self.result_message,
+            'duration_ms': self.duration_ms,
+            'started_at': self.started_at.isoformat() if self.started_at else None,
+            'finished_at': self.finished_at.isoformat() if self.finished_at else None,
+            'created_at': self.created_at.isoformat() if self.created_at else None,
+        }
+
+
+class JobSchedule(db.Model):
+    __tablename__ = 'job_schedules'
+
+    id = db.Column(db.Integer, primary_key=True)
+    template_id = db.Column(db.Integer, db.ForeignKey('job_templates.id'), nullable=False, index=True)
+    user_id = db.Column(db.Integer, db.ForeignKey('users.id'), nullable=True, index=True)
+    username = db.Column(db.String(64), nullable=True)
+
+    cron_expr = db.Column(db.String(64), nullable=False)
+    next_run_at = db.Column(db.DateTime, nullable=True)
+    params = db.Column(db.JSON, default=dict)
+    is_active = db.Column(db.Boolean, default=True, nullable=False)
+
+    created_at = db.Column(db.DateTime, default=utcnow, index=True)
+    updated_at = db.Column(db.DateTime, default=utcnow, onupdate=utcnow)
+
+    template = db.relationship('JobTemplate', backref='schedules', lazy=True)
+    user = db.relationship('User', backref='job_schedules', lazy=True)
+
+    def to_dict(self):
+        return {
+            'id': self.id,
+            'template_id': self.template_id,
+            'template_code': self.template.code if self.template else None,
+            'template_name': self.template.name if self.template else None,
+            'user_id': self.user_id,
+            'username': self.username,
+            'cron_expr': self.cron_expr,
+            'next_run_at': self.next_run_at.isoformat() if self.next_run_at else None,
+            'params': self.params or {},
+            'is_active': self.is_active,
+            'created_at': self.created_at.isoformat() if self.created_at else None,
+        }
 
 
 class AuditLog(db.Model):

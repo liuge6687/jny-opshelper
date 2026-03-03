@@ -1,0 +1,172 @@
+{% extends "base.html" %}
+{% block content %}
+<div class="page-header">
+  <div>
+    <h2 class="page-title">
+      <i class="bi bi-diagram-3"></i>
+      运维自动化任务
+    </h2>
+    <div class="page-breadcrumb">
+      <a href="{{ url_for('dashboard.index') }}">首页</a>
+      <span>/</span>
+      <span>自动化任务</span>
+    </div>
+  </div>
+</div>
+
+<div id="jobError" class="alert alert-warning d-none" role="alert"></div>
+<div id="jobSuccess" class="alert alert-success d-none" role="alert"></div>
+
+<div class="card mb-3">
+  <div class="card-body">
+    <h5 class="mb-3">执行任务</h5>
+    <div class="row g-2">
+      <div class="col-md-5">
+        <select id="jobTemplateSelect" class="form-select"></select>
+      </div>
+      <div class="col-md-5">
+        <input id="jobNamespaceInput" class="form-control" value="default" placeholder="namespace">
+      </div>
+      <div class="col-md-2 d-grid">
+        <button id="jobRunBtn" class="btn btn-primary" type="button">立即执行</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<div class="card">
+  <div class="card-body p-0">
+    <div class="table-container">
+      <table class="table mb-0">
+        <thead>
+          <tr>
+            <th>ID</th>
+            <th>模板</th>
+            <th>状态</th>
+            <th>执行人</th>
+            <th>耗时(ms)</th>
+            <th>时间</th>
+          </tr>
+        </thead>
+        <tbody id="jobHistoryBody">
+          <tr><td colspan="6" class="text-muted">加载中...</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </div>
+</div>
+
+<script>
+  const tmplEndpoint = "{{ url_for('jobs.templates') }}";
+  const runEndpoint = "{{ url_for('jobs.run_job') }}";
+  const historyEndpoint = "{{ url_for('jobs.history') }}";
+
+  const templateSelect = document.getElementById('jobTemplateSelect');
+  const namespaceInput = document.getElementById('jobNamespaceInput');
+  const runBtn = document.getElementById('jobRunBtn');
+  const historyBody = document.getElementById('jobHistoryBody');
+  const jobError = document.getElementById('jobError');
+  const jobSuccess = document.getElementById('jobSuccess');
+
+  function setError(msg) {
+    if (!msg) {
+      jobError.classList.add('d-none');
+      jobError.textContent = '';
+      return;
+    }
+    jobError.classList.remove('d-none');
+    jobError.textContent = msg;
+  }
+
+  function setSuccess(msg) {
+    if (!msg) {
+      jobSuccess.classList.add('d-none');
+      jobSuccess.textContent = '';
+      return;
+    }
+    jobSuccess.classList.remove('d-none');
+    jobSuccess.textContent = msg;
+  }
+
+  async function loadTemplates() {
+    const res = await fetch(tmplEndpoint, { cache: 'no-store' });
+    const payload = await res.json();
+    if (!res.ok || !payload.success) {
+      throw new Error(payload?.error?.message || `模板加载失败: ${res.status}`);
+    }
+    templateSelect.innerHTML = '';
+    payload.data.forEach((item) => {
+      const opt = document.createElement('option');
+      opt.value = item.code;
+      opt.textContent = `${item.name} (${item.code})`;
+      templateSelect.appendChild(opt);
+    });
+  }
+
+  function renderHistory(items) {
+    historyBody.innerHTML = '';
+    if (!items || !items.length) {
+      historyBody.innerHTML = '<tr><td colspan="6" class="text-muted">暂无记录</td></tr>';
+      return;
+    }
+    items.forEach((item) => {
+      const row = document.createElement('tr');
+      row.innerHTML = `
+        <td>${item.id}</td>
+        <td>${item.template_name || item.template_code || '-'}</td>
+        <td><span class="badge ${item.status === 'success' ? 'text-bg-success' : item.status === 'failed' ? 'text-bg-danger' : 'text-bg-secondary'}">${item.status}</span></td>
+        <td>${item.username || '-'}</td>
+        <td>${item.duration_ms ?? '-'}</td>
+        <td>${item.created_at || '-'}</td>
+      `;
+      historyBody.appendChild(row);
+    });
+  }
+
+  async function loadHistory() {
+    const res = await fetch(`${historyEndpoint}?page=1&per_page=20`, { cache: 'no-store' });
+    const payload = await res.json();
+    if (!res.ok || !payload.success) {
+      throw new Error(payload?.error?.message || `历史加载失败: ${res.status}`);
+    }
+    renderHistory(payload.data || []);
+  }
+
+  async function runJob() {
+    setError('');
+    setSuccess('');
+    runBtn.disabled = true;
+    try {
+      const res = await fetch(runEndpoint, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          template_code: templateSelect.value,
+          params: { namespace: namespaceInput.value || 'default' },
+        }),
+      });
+      const payload = await res.json();
+      if (!res.ok || !payload.success) {
+        throw new Error(payload?.error?.message || `任务执行失败: ${res.status}`);
+      }
+      setSuccess(`任务执行成功：Run #${payload.data.id}`);
+      await loadHistory();
+    } catch (error) {
+      setError(error.message);
+    } finally {
+      runBtn.disabled = false;
+    }
+  }
+
+  runBtn?.addEventListener('click', runJob);
+
+  (async () => {
+    try {
+      await loadTemplates();
+      await loadHistory();
+    } catch (error) {
+      setError(error.message);
+    }
+  })();
+</script>
+{% endblock %}

@@ -1,39 +1,171 @@
 import getpass
 import os
-from dataclasses import dataclass
+from datetime import datetime, timezone
 from pathlib import Path
+
+from flask import current_app, has_app_context
 
 
 class SystemInfoError(RuntimeError):
     pass
 
 
-@dataclass
-class FilesystemEntry:
-    path: str
-    purpose: str
-    examples: str
+def _is_relative_to(path: Path, root: Path) -> bool:
+    try:
+        path.relative_to(root)
+        return True
+    except ValueError:
+        return False
 
 
-def get_filesystem_layout():
-    roots = [
-        FilesystemEntry('/', '系统根目录，所有路径的起点。', 'bin, etc, var, home'),
-        FilesystemEntry('/etc', '系统配置目录。', 'nginx, ssh, systemd'),
-        FilesystemEntry('/var', '可变数据目录，日志/缓存/运行时数据。', 'log, lib, tmp'),
-        FilesystemEntry('/home', '普通用户主目录。', 'alice, bob'),
-    ]
+def _normalize_allowed_roots(raw_roots):
+    normalized = []
+    for raw in raw_roots or []:
+        text = (raw or '').strip()
+        if not text:
+            continue
+        root = Path(text).expanduser()
+        if not root.is_absolute():
+            raise SystemInfoError(f'Invalid allowed root path: {text}')
+        normalized.append(root.resolve(strict=False))
+    if not normalized:
+        raise SystemInfoError('No allowed directory roots configured.')
+    return normalized
 
-    # 在非 Linux 环境下给出兼容提示条目，便于本地开发时查看。
-    if os.name == 'nt':
-        roots.append(
-            FilesystemEntry(
-                'C:\\',
-                'Windows 根目录（开发环境兼容展示）。',
-                'Windows, Users, Program Files',
-            )
-        )
 
-    return [entry.__dict__ for entry in roots]
+def _validate_directory_path(raw_path: str, allowed_roots):
+    text = (raw_path or '').strip()
+    if not text:
+        raise SystemInfoError('Configured directory path cannot be empty.')
+
+    candidate = Path(text).expanduser()
+    if not candidate.is_absolute():
+        raise SystemInfoError(f'Configured path must be absolute: {text}')
+    if '..' in candidate.parts:
+        raise SystemInfoError(f'Path traversal is not allowed: {text}')
+
+    resolved = candidate.resolve(strict=False)
+    if not any(_is_relative_to(resolved, root) for root in allowed_roots):
+        raise SystemInfoError(f'Path is outside allowed roots: {text}')
+    return resolved
+
+
+def _format_timestamp(ts):
+    if ts is None:
+        return None
+    return datetime.fromtimestamp(ts, tz=timezone.utc).isoformat()
+
+
+def _scan_directory(path: Path):
+    if not path.exists():
+        return {
+            'exists': False,
+            'total_size_bytes': 0,
+            'file_count': 0,
+            'last_modified': None,
+            'scan_errors': 0,
+        }
+
+    try:
+        base_stat = path.stat()
+        last_modified = base_stat.st_mtime
+    except OSError:
+        last_modified = None
+
+    if path.is_file():
+        size = 0
+        count = 0
+        scan_errors = 0
+        try:
+            stat_result = path.stat()
+            size = int(stat_result.st_size)
+            count = 1
+            last_modified = stat_result.st_mtime
+        except OSError:
+            scan_errors = 1
+        return {
+            'exists': True,
+            'total_size_bytes': size,
+            'file_count': count,
+            'last_modified': _format_timestamp(last_modified),
+            'scan_errors': scan_errors,
+        }
+
+    total_size = 0
+    file_count = 0
+    scan_errors = 0
+
+    def _on_error(_):
+        nonlocal scan_errors
+        scan_errors += 1
+
+    for root, dir_names, file_names in os.walk(path, topdown=True, followlinks=False, onerror=_on_error):
+        root_path = Path(root)
+        for dir_name in dir_names:
+            dir_path = root_path / dir_name
+            try:
+                stat_result = dir_path.stat()
+                if last_modified is None or stat_result.st_mtime > last_modified:
+                    last_modified = stat_result.st_mtime
+            except OSError:
+                scan_errors += 1
+
+        for file_name in file_names:
+            file_path = root_path / file_name
+            try:
+                stat_result = file_path.stat()
+                total_size += int(stat_result.st_size)
+                file_count += 1
+                if last_modified is None or stat_result.st_mtime > last_modified:
+                    last_modified = stat_result.st_mtime
+            except OSError:
+                scan_errors += 1
+
+    return {
+        'exists': True,
+        'total_size_bytes': total_size,
+        'file_count': file_count,
+        'last_modified': _format_timestamp(last_modified),
+        'scan_errors': scan_errors,
+    }
+
+
+def get_directory_health_snapshot(configured_paths=None, allowed_roots=None):
+    if configured_paths is None or allowed_roots is None:
+        if not has_app_context():
+            raise SystemInfoError('Application context is required.')
+        configured_paths = configured_paths or current_app.config.get('DIRECTORY_HEALTH_PATHS', [])
+        allowed_roots = allowed_roots or current_app.config.get('DIRECTORY_HEALTH_ALLOWED_ROOTS', [])
+
+    roots = _normalize_allowed_roots(allowed_roots)
+    directories = []
+
+    for raw_path in configured_paths:
+        item = {
+            'configured_path': raw_path,
+            'path': None,
+            'valid': False,
+            'exists': False,
+            'total_size_bytes': 0,
+            'file_count': 0,
+            'last_modified': None,
+            'scan_errors': 0,
+            'error': None,
+        }
+
+        try:
+            resolved_path = _validate_directory_path(raw_path, roots)
+            item['path'] = str(resolved_path)
+            item['valid'] = True
+            item.update(_scan_directory(resolved_path))
+        except SystemInfoError as exc:
+            item['error'] = str(exc)
+        directories.append(item)
+
+    return {
+        'generated_at': datetime.now(timezone.utc).isoformat(),
+        'directories': directories,
+    }
 
 
 def list_system_users():
@@ -57,7 +189,6 @@ def list_system_users():
             )
         return users
 
-    # Windows/非 Linux 退化展示当前用户，避免页面空白。
     try:
         username = getpass.getuser()
     except Exception:

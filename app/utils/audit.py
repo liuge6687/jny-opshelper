@@ -11,7 +11,7 @@ def _category_from_action(action: str) -> str:
     return action.split('.', 1)[0]
 
 
-def log_action(user_id, action, target, result, detail=''):
+def log_action(user_id, action, target, result, detail='', namespace=None):
     ip = request.headers.get('X-Forwarded-For', request.remote_addr)
     username = getattr(current_user, 'username', None) if getattr(current_user, 'is_authenticated', False) else None
 
@@ -21,6 +21,7 @@ def log_action(user_id, action, target, result, detail=''):
         action=action,
         action_category=_category_from_action(action),
         target=target,
+        namespace=namespace,
         result=result,
         result_detail=detail,
         ip=ip,

@@ -1,5 +1,5 @@
 import pytest
-from app import create_app
+from app import _ensure_default_job_templates, _ensure_rbac_core_data, _ensure_roles_and_permissions, create_app
 from app.extensions import db
 from app.models import User
 from app.utils.security import hash_password
@@ -18,6 +18,9 @@ def app():
     with app.app_context():
         db.drop_all()
         db.create_all()
+        _ensure_roles_and_permissions()
+        _ensure_rbac_core_data()
+        _ensure_default_job_templates()
         yield app
         db.session.remove()
         db.drop_all()

@@ -110,12 +110,27 @@
           </a>
         </div>
 
+        <div class="nav-section">
+          <div class="nav-section-title">
+            <i class="bi bi-diagram-3"></i>
+            <span>自动化任务</span>
+          </div>
+          <a class="nav-item" href="{{ url_for('jobs.index') }}">
+            <i class="bi bi-play-circle"></i>
+            <span>任务中心</span>
+          </a>
+        </div>
+
         {% if current_user.role == 'admin' %}
         <div class="nav-section">
           <div class="nav-section-title">
             <i class="bi bi-journal-text"></i>
             <span>审计日志</span>
           </div>
+          <a class="nav-item" href="{{ url_for('audit.dashboard') }}">
+            <i class="bi bi-graph-up-arrow"></i>
+            <span>治理大屏</span>
+          </a>
           <a class="nav-item" href="{{ url_for('audit.index') }}">
             <i class="bi bi-clock-history"></i>
             <span>日志记录</span>

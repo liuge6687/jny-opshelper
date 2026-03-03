@@ -30,6 +30,25 @@ def _build_db_uri():
     return f'sqlite:///{db_path}'
 
 
+def _env_list(name):
+    raw = os.environ.get(name, '')
+    if not raw:
+        return []
+    return [item.strip() for item in raw.split(',') if item.strip()]
+
+
+def _default_directory_health_paths():
+    if os.name == 'nt':
+        return [r'C:\Windows', r'C:\Users', r'C:\ProgramData']
+    return ['/', '/etc', '/var', '/home']
+
+
+def _default_directory_health_roots():
+    if os.name == 'nt':
+        return [r'C:\\']
+    return ['/']
+
+
 class Config:
     SECRET_KEY = os.environ.get('SECRET_KEY', 'dev-secret-key-change-in-production')
 
@@ -61,6 +80,10 @@ class Config:
 
     # File browser
     FILE_BROWSER_ROOT = os.environ.get('FILE_BROWSER_ROOT', '/mnt/shared')
+    DIRECTORY_HEALTH_PATHS = _env_list('DIRECTORY_HEALTH_PATHS') or _default_directory_health_paths()
+    DIRECTORY_HEALTH_ALLOWED_ROOTS = (
+        _env_list('DIRECTORY_HEALTH_ALLOWED_ROOTS') or _default_directory_health_roots()
+    )
 
     # Monitoring and retention
     METRICS_COLLECTION_INTERVAL = int(os.environ.get('METRICS_COLLECTION_INTERVAL', 30))

@@ -1,14 +1,25 @@
 import os
 from datetime import datetime
-from flask import render_template, flash, current_app, abort
-from flask_login import login_required
+from flask import render_template, flash, current_app, abort, request
+from flask_login import current_user, login_required
 from . import bp
 from ...utils.system_info import SystemInfoError
+from ...utils.file_acl import audit_file_operation, has_acl_permission
+from ...utils.security import rbac_required
 
 
 class FileBrowserError(RuntimeError):
     """文件浏览器错误"""
     pass
+
+
+def _is_path_within_base(path, base_path):
+    real_path = os.path.realpath(path)
+    real_base = os.path.realpath(base_path)
+    if real_path == real_base:
+        return True
+    base_prefix = real_base if real_base.endswith(os.path.sep) else real_base + os.path.sep
+    return real_path.startswith(base_prefix)
 
 
 def _validate_path(requested_path):
@@ -48,9 +59,13 @@ def _validate_path(requested_path):
     real_path = os.path.realpath(full_path)
     
     # 检查解析后的路径是否在允许的根目录内
-    if not real_path.startswith(root_dir):
+    if not _is_path_within_base(real_path, root_dir):
         raise FileBrowserError('禁止访问根目录之外的路径')
-    
+
+    acl_allowed, _ = has_acl_permission(current_user, real_path, 'read')
+    if not acl_allowed:
+        raise FileBrowserError('No permission to access this path')
+
     return real_path
 
 
@@ -102,6 +117,9 @@ def list_directory(relative_path=''):
             continue
             
         entry_path = os.path.join(abs_path, entry)
+        acl_allowed, _ = has_acl_permission(current_user, entry_path, 'read')
+        if not acl_allowed:
+            continue
         info = _get_file_info(entry_path)
         
         if info:
@@ -157,9 +175,24 @@ def format_size(size_bytes):
     return f'{size:.2f} {units[unit_index]}'
 
 
+def _file_browser_audit_target():
+    subpath = ''
+    if request.view_args:
+        subpath = request.view_args.get('subpath', '') or ''
+    root_dir = current_app.config.get('FILE_BROWSER_ROOT', '/mnt/shared')
+    return os.path.join(root_dir, subpath)
+
+
 @bp.route('/file-browser')
 @bp.route('/file-browser/<path:subpath>')
 @login_required
+@audit_file_operation('file.list', _file_browser_audit_target)
+@rbac_required(
+    'file.read',
+    denied_code='FILE_PERMISSION_DENIED',
+    denied_message='No permission to access this path',
+    include_error_details=False,
+)
 def file_browser(subpath=''):
     """
     文件浏览器页面

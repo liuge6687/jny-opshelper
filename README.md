@@ -69,3 +69,20 @@ flask --app run.py run
 - `viewer`：只读权限
 
 首次注册用户会自动授予 `admin`。
+
+## Recent Enhancements (2026-03)
+
+- RBAC audit dashboard: `/audit/dashboard`
+- Audit analytics APIs:
+  - `/audit/api/stats`
+  - `/audit/api/stats/timeseries`
+  - `/audit/api/stats/failures`
+- Ops job workflow APIs:
+  - `POST /jobs/run`
+  - `POST /jobs/schedule`
+  - `GET /jobs/history`
+  - `GET /jobs/<id>`
+- Health and runtime metrics:
+  - `/health/live`
+  - `/health/ready`
+  - `/metrics/summary`

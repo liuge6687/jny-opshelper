@@ -12,16 +12,43 @@ def _login(client, username, password):
 
 def test_system_filesystem_page(client, seed_users, monkeypatch):
     _login(client, seed_users['viewer']['username'], seed_users['viewer']['password'])
-    monkeypatch.setattr(
-        system_routes,
-        'get_filesystem_layout',
-        lambda: [{'path': '/', 'purpose': 'root', 'examples': 'etc,var,home'}],
-    )
 
     response = client.get('/system/filesystem')
     assert response.status_code == 200
-    assert b'<h3>\xe6\x96\x87\xe4\xbb\xb6\xe7\xb3\xbb\xe7\xbb\x9f\xe7\xbb\x84\xe6\x88\x90</h3>' in response.data
-    assert b'etc,var,home' in response.data
+    assert b'id="directoryHealthTable"' in response.data
+    assert b'/system/filesystem/health' in response.data
+
+
+def test_system_filesystem_health_api(client, seed_users, monkeypatch):
+    _login(client, seed_users['viewer']['username'], seed_users['viewer']['password'])
+    monkeypatch.setattr(
+        system_routes,
+        'get_directory_health_snapshot',
+        lambda: {
+            'generated_at': '2026-02-24T10:00:00+00:00',
+            'directories': [
+                {
+                    'configured_path': '/var/log',
+                    'path': '/var/log',
+                    'valid': True,
+                    'exists': True,
+                    'total_size_bytes': 123,
+                    'file_count': 3,
+                    'last_modified': '2026-02-24T09:59:00+00:00',
+                    'scan_errors': 0,
+                    'error': None,
+                }
+            ],
+        },
+    )
+
+    response = client.get('/system/filesystem/health')
+    assert response.status_code == 200
+    payload = response.get_json()
+    assert payload['generated_at'] == '2026-02-24T10:00:00+00:00'
+    assert payload['directories'][0]['path'] == '/var/log'
+    assert payload['directories'][0]['exists'] is True
+    assert payload['directories'][0]['file_count'] == 3
 
 
 def test_system_users_page(client, seed_users, monkeypatch):

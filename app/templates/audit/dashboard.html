@@ -1,0 +1,203 @@
+{% extends "base.html" %}
+{% block content %}
+<div class="page-header">
+  <div>
+    <h2 class="page-title">
+      <i class="bi bi-graph-up-arrow"></i>
+      审计治理大屏
+    </h2>
+    <div class="page-breadcrumb">
+      <a href="{{ url_for('dashboard.index') }}">首页</a>
+      <span>/</span>
+      <span>审计治理</span>
+    </div>
+  </div>
+  <div class="d-flex gap-2">
+    <select id="auditWindow" class="form-select form-select-sm">
+      <option value="1">最近1小时</option>
+      <option value="24" selected>最近24小时</option>
+      <option value="168">最近7天</option>
+      <option value="720">最近30天</option>
+    </select>
+    <button id="auditRefresh" class="btn btn-sm btn-outline-primary" type="button">刷新</button>
+  </div>
+</div>
+
+<div id="auditError" class="alert alert-warning d-none" role="alert"></div>
+
+<div class="row g-3 mb-3">
+  <div class="col-md-3"><div class="card"><div class="card-body"><div class="small text-muted">成功次数</div><div id="sucCount" class="h4 mb-0">0</div></div></div></div>
+  <div class="col-md-3"><div class="card"><div class="card-body"><div class="small text-muted">失败次数</div><div id="failCount" class="h4 mb-0">0</div></div></div></div>
+  <div class="col-md-3"><div class="card"><div class="card-body"><div class="small text-muted">删除失败</div><div id="deleteFailCount" class="h4 mb-0">0</div></div></div></div>
+  <div class="col-md-3"><div class="card"><div class="card-body"><div class="small text-muted">路径逃逸尝试</div><div id="escapeCount" class="h4 mb-0">0</div></div></div></div>
+</div>
+
+<div class="row g-3 mb-3">
+  <div class="col-lg-8">
+    <div class="card"><div class="card-body"><h6>审计趋势</h6><canvas id="auditTrendChart" height="110"></canvas></div></div>
+  </div>
+  <div class="col-lg-4">
+    <div class="card"><div class="card-body"><h6>结果占比</h6><canvas id="auditPieChart" height="110"></canvas></div></div>
+  </div>
+</div>
+
+<div class="row g-3 mb-3">
+  <div class="col-lg-6">
+    <div class="card"><div class="card-body"><h6>权限点 Top</h6><canvas id="permissionChart" height="130"></canvas></div></div>
+  </div>
+  <div class="col-lg-6">
+    <div class="card"><div class="card-body"><h6>用户 Top</h6><canvas id="userChart" height="130"></canvas></div></div>
+  </div>
+</div>
+
+<div class="card">
+  <div class="card-body">
+    <div class="d-flex justify-content-between align-items-center mb-2">
+      <h6 class="mb-0">失败明细</h6>
+      <input id="failureUser" class="form-control form-control-sm" style="width: 220px;" placeholder="按用户名过滤">
+    </div>
+    <div class="table-container">
+      <table class="table table-sm mb-0">
+        <thead>
+          <tr>
+            <th>时间</th>
+            <th>用户</th>
+            <th>权限点</th>
+            <th>命名空间</th>
+            <th>原因</th>
+          </tr>
+        </thead>
+        <tbody id="failureBody">
+          <tr><td colspan="5" class="text-muted">加载中...</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </div>
+</div>
+
+<script>
+  const statsEndpoint = "{{ url_for('audit.rbac_stats') }}";
+  const tsEndpoint = "{{ url_for('audit.rbac_stats_timeseries') }}";
+  const failuresEndpoint = "{{ url_for('audit.rbac_stats_failures') }}";
+  const windowEl = document.getElementById('auditWindow');
+  const refreshBtn = document.getElementById('auditRefresh');
+  const errorEl = document.getElementById('auditError');
+  const failureBody = document.getElementById('failureBody');
+  const failureUser = document.getElementById('failureUser');
+  let trendChart, pieChart, permissionChart, userChart;
+
+  function setError(msg) {
+    if (!msg) {
+      errorEl.classList.add('d-none');
+      errorEl.textContent = '';
+      return;
+    }
+    errorEl.classList.remove('d-none');
+    errorEl.textContent = msg;
+  }
+
+  function ensureChart(ctx, config, chartRefName) {
+    if (window[chartRefName]) window[chartRefName].destroy();
+    window[chartRefName] = new Chart(ctx, config);
+  }
+
+  function renderFailureRows(items) {
+    failureBody.innerHTML = '';
+    if (!items || !items.length) {
+      failureBody.innerHTML = '<tr><td colspan="5" class="text-muted">暂无失败记录</td></tr>';
+      return;
+    }
+    items.forEach((row) => {
+      const tr = document.createElement('tr');
+      tr.innerHTML = `
+        <td>${row.created_at || '-'}</td>
+        <td>${row.username || 'anonymous'}</td>
+        <td><code>${row.permission_code || '-'}</code></td>
+        <td>${row.namespace || '-'}</td>
+        <td>${row.reason_code || '-'}</td>
+      `;
+      failureBody.appendChild(tr);
+    });
+  }
+
+  async function loadDashboard() {
+    const hours = windowEl.value || '24';
+    const username = (failureUser.value || '').trim();
+    setError('');
+    try {
+      const [statsRes, tsRes, failRes] = await Promise.all([
+        fetch(`${statsEndpoint}?hours=${hours}`, { cache: 'no-store' }),
+        fetch(`${tsEndpoint}?hours=${hours}&bucket=1h`, { cache: 'no-store' }),
+        fetch(`${failuresEndpoint}?hours=${hours}&limit=20&username=${encodeURIComponent(username)}`, { cache: 'no-store' }),
+      ]);
+      const stats = await statsRes.json();
+      const ts = await tsRes.json();
+      const fails = await failRes.json();
+      if (!statsRes.ok || !stats.success) throw new Error(stats?.error?.message || `stats failed: ${statsRes.status}`);
+      if (!tsRes.ok || !ts.success) throw new Error(ts?.error?.message || `timeseries failed: ${tsRes.status}`);
+      if (!failRes.ok || !fails.success) throw new Error(fails?.error?.message || `failures failed: ${failRes.status}`);
+
+      document.getElementById('sucCount').textContent = stats.summary.success_count;
+      document.getElementById('failCount').textContent = stats.summary.failed_count;
+      document.getElementById('deleteFailCount').textContent = stats.high_risk?.delete_failure_count ?? 0;
+      document.getElementById('escapeCount').textContent = stats.high_risk?.path_escape_attempts ?? 0;
+
+      ensureChart(document.getElementById('auditTrendChart'), {
+        type: 'line',
+        data: {
+          labels: ts.data.map((x) => x.bucket_start.slice(5, 16).replace('T', ' ')),
+          datasets: [
+            { label: 'success', data: ts.data.map((x) => x.success_count), borderColor: '#22c55e', fill: false },
+            { label: 'failed', data: ts.data.map((x) => x.failed_count), borderColor: '#ef4444', fill: false },
+          ],
+        },
+        options: { responsive: true, maintainAspectRatio: false },
+      }, 'trendChart');
+
+      ensureChart(document.getElementById('auditPieChart'), {
+        type: 'doughnut',
+        data: {
+          labels: ['success', 'failed'],
+          datasets: [{ data: [stats.summary.success_count, stats.summary.failed_count], backgroundColor: ['#22c55e', '#ef4444'] }],
+        },
+        options: { responsive: true, maintainAspectRatio: false },
+      }, 'pieChart');
+
+      const permTop = (stats.by_permission || []).slice(0, 8);
+      ensureChart(document.getElementById('permissionChart'), {
+        type: 'bar',
+        data: {
+          labels: permTop.map((x) => x.permission_code),
+          datasets: [
+            { label: 'success', data: permTop.map((x) => x.success_count), backgroundColor: '#22c55e' },
+            { label: 'failed', data: permTop.map((x) => x.failed_count), backgroundColor: '#ef4444' },
+          ],
+        },
+        options: { responsive: true, maintainAspectRatio: false },
+      }, 'permissionChart');
+
+      const userTop = (stats.by_user || []).slice(0, 8);
+      ensureChart(document.getElementById('userChart'), {
+        type: 'bar',
+        data: {
+          labels: userTop.map((x) => x.username),
+          datasets: [
+            { label: 'success', data: userTop.map((x) => x.success_count), backgroundColor: '#3b82f6' },
+            { label: 'failed', data: userTop.map((x) => x.failed_count), backgroundColor: '#f97316' },
+          ],
+        },
+        options: { responsive: true, maintainAspectRatio: false },
+      }, 'userChart');
+
+      renderFailureRows(fails.data || []);
+    } catch (error) {
+      setError(error.message);
+    }
+  }
+
+  refreshBtn?.addEventListener('click', loadDashboard);
+  windowEl?.addEventListener('change', loadDashboard);
+  failureUser?.addEventListener('change', loadDashboard);
+  loadDashboard();
+</script>
+{% endblock %}
