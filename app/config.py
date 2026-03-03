@@ -40,7 +40,8 @@ def _env_list(name):
 def _default_directory_health_paths():
     if os.name == 'nt':
         return [r'C:\Windows', r'C:\Users', r'C:\ProgramData']
-    return ['/', '/etc', '/var', '/home']
+    # Avoid scanning "/" by default to keep dashboard responsive.
+    return ['/etc', '/var/log', '/home']
 
 
 def _default_directory_health_roots():
@@ -84,6 +85,7 @@ class Config:
     DIRECTORY_HEALTH_ALLOWED_ROOTS = (
         _env_list('DIRECTORY_HEALTH_ALLOWED_ROOTS') or _default_directory_health_roots()
     )
+    DIRECTORY_HEALTH_MAX_ENTRIES = int(os.environ.get('DIRECTORY_HEALTH_MAX_ENTRIES', 5000))
 
     # Monitoring and retention
     METRICS_COLLECTION_INTERVAL = int(os.environ.get('METRICS_COLLECTION_INTERVAL', 30))

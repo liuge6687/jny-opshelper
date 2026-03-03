@@ -84,6 +84,17 @@
     directoryHealthError.textContent = message;
   }
 
+  function renderLoadError(message) {
+    directoryHealthBody.innerHTML = '';
+    const row = document.createElement('tr');
+    const cell = document.createElement('td');
+    cell.colSpan = 6;
+    cell.className = 'text-danger';
+    cell.textContent = message || '目录健康数据加载失败';
+    row.appendChild(cell);
+    directoryHealthBody.appendChild(row);
+  }
+
   function renderRows(items) {
     directoryHealthBody.innerHTML = '';
     if (!items || !items.length) {
@@ -122,6 +133,8 @@
         statusCell.innerHTML = '<span class="badge text-bg-danger">非法路径</span>';
       } else if (!item.exists) {
         statusCell.innerHTML = '<span class="badge text-bg-warning">目录不存在</span>';
+      } else if (item.truncated) {
+        statusCell.innerHTML = '<span class="badge text-bg-info">采样完成</span>';
       } else if ((item.scan_errors || 0) > 0) {
         statusCell.innerHTML = '<span class="badge text-bg-warning">部分读取失败</span>';
       } else {
@@ -143,8 +156,10 @@
   }
 
   async function loadDirectoryHealth() {
+    const controller = new AbortController();
+    const timeout = setTimeout(() => controller.abort(), 10000);
     try {
-      const response = await fetch(filesystemHealthEndpoint, { cache: 'no-store' });
+      const response = await fetch(filesystemHealthEndpoint, { cache: 'no-store', signal: controller.signal });
       if (!response.ok) {
         throw new Error(`HTTP ${response.status}`);
       }
@@ -153,7 +168,11 @@
       directoryHealthUpdatedAt.textContent = `最后更新时间: ${formatTime(payload.generated_at)}`;
       setError(payload.error || '');
     } catch (error) {
-      setError(`目录健康数据加载失败: ${error.message}`);
+      const msg = error.name === 'AbortError' ? '请求超时（>10s）' : error.message;
+      setError(`目录健康数据加载失败: ${msg}`);
+      renderLoadError(`目录健康数据加载失败: ${msg}`);
+    } finally {
+      clearTimeout(timeout);
     }
   }
 

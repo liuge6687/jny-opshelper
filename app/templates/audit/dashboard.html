@@ -34,19 +34,19 @@
 
 <div class="row g-3 mb-3">
   <div class="col-lg-8">
-    <div class="card"><div class="card-body"><h6>审计趋势</h6><canvas id="auditTrendChart" height="110"></canvas></div></div>
+    <div class="card"><div class="card-body"><h6>审计趋势</h6><div style="height:260px;"><canvas id="auditTrendChart"></canvas></div></div></div>
   </div>
   <div class="col-lg-4">
-    <div class="card"><div class="card-body"><h6>结果占比</h6><canvas id="auditPieChart" height="110"></canvas></div></div>
+    <div class="card"><div class="card-body"><h6>结果占比</h6><div style="height:260px;"><canvas id="auditPieChart"></canvas></div></div></div>
   </div>
 </div>
 
 <div class="row g-3 mb-3">
   <div class="col-lg-6">
-    <div class="card"><div class="card-body"><h6>权限点 Top</h6><canvas id="permissionChart" height="130"></canvas></div></div>
+    <div class="card"><div class="card-body"><h6>权限点 Top</h6><div style="height:300px;"><canvas id="permissionChart"></canvas></div></div></div>
   </div>
   <div class="col-lg-6">
-    <div class="card"><div class="card-body"><h6>用户 Top</h6><canvas id="userChart" height="130"></canvas></div></div>
+    <div class="card"><div class="card-body"><h6>用户 Top</h6><div style="height:300px;"><canvas id="userChart"></canvas></div></div></div>
   </div>
 </div>
 
@@ -84,7 +84,7 @@
   const errorEl = document.getElementById('auditError');
   const failureBody = document.getElementById('failureBody');
   const failureUser = document.getElementById('failureUser');
-  let trendChart, pieChart, permissionChart, userChart;
+  const chartStore = {};
 
   function setError(msg) {
     if (!msg) {
@@ -96,9 +96,23 @@
     errorEl.textContent = msg;
   }
 
-  function ensureChart(ctx, config, chartRefName) {
-    if (window[chartRefName]) window[chartRefName].destroy();
-    window[chartRefName] = new Chart(ctx, config);
+  function upsertChart(canvasId, chartKey, config) {
+    const ctx = document.getElementById(canvasId);
+    const baseOptions = {
+      responsive: true,
+      maintainAspectRatio: false,
+      animation: false,
+    };
+    config.options = Object.assign(baseOptions, config.options || {});
+
+    if (!chartStore[chartKey]) {
+      chartStore[chartKey] = new Chart(ctx, config);
+      return;
+    }
+
+    chartStore[chartKey].data = config.data;
+    chartStore[chartKey].options = config.options;
+    chartStore[chartKey].update('none');
   }
 
   function renderFailureRows(items) {
@@ -142,7 +156,7 @@
       document.getElementById('deleteFailCount').textContent = stats.high_risk?.delete_failure_count ?? 0;
       document.getElementById('escapeCount').textContent = stats.high_risk?.path_escape_attempts ?? 0;
 
-      ensureChart(document.getElementById('auditTrendChart'), {
+      upsertChart('auditTrendChart', 'trend', {
         type: 'line',
         data: {
           labels: ts.data.map((x) => x.bucket_start.slice(5, 16).replace('T', ' ')),
@@ -151,20 +165,18 @@
             { label: 'failed', data: ts.data.map((x) => x.failed_count), borderColor: '#ef4444', fill: false },
           ],
         },
-        options: { responsive: true, maintainAspectRatio: false },
-      }, 'trendChart');
+      });
 
-      ensureChart(document.getElementById('auditPieChart'), {
+      upsertChart('auditPieChart', 'pie', {
         type: 'doughnut',
         data: {
           labels: ['success', 'failed'],
           datasets: [{ data: [stats.summary.success_count, stats.summary.failed_count], backgroundColor: ['#22c55e', '#ef4444'] }],
         },
-        options: { responsive: true, maintainAspectRatio: false },
-      }, 'pieChart');
+      });
 
       const permTop = (stats.by_permission || []).slice(0, 8);
-      ensureChart(document.getElementById('permissionChart'), {
+      upsertChart('permissionChart', 'permission', {
         type: 'bar',
         data: {
           labels: permTop.map((x) => x.permission_code),
@@ -173,11 +185,10 @@
             { label: 'failed', data: permTop.map((x) => x.failed_count), backgroundColor: '#ef4444' },
           ],
         },
-        options: { responsive: true, maintainAspectRatio: false },
-      }, 'permissionChart');
+      });
 
       const userTop = (stats.by_user || []).slice(0, 8);
-      ensureChart(document.getElementById('userChart'), {
+      upsertChart('userChart', 'user', {
         type: 'bar',
         data: {
           labels: userTop.map((x) => x.username),
@@ -186,8 +197,7 @@
             { label: 'failed', data: userTop.map((x) => x.failed_count), backgroundColor: '#f97316' },
           ],
         },
-        options: { responsive: true, maintainAspectRatio: false },
-      }, 'userChart');
+      });
 
       renderFailureRows(fails.data || []);
     } catch (error) {
