@@ -7,7 +7,7 @@ from . import bp
 from ...extensions import db
 from ...models import JobRun, JobSchedule, JobTemplate
 from ...utils.audit import log_action
-from ...utils.job_executor import JobExecutionError, execute_job
+from ...utils.job_executor import JobExecutionError, JobParameterError, execute_job, normalize_job_params
 from ...utils.security import rbac_required
 
 
@@ -32,6 +32,13 @@ def _template_permission_ok(template, params):
     namespace = (params or {}).get('namespace')
     checker = getattr(current_user, 'has_rbac_permission', lambda *_args, **_kwargs: False)
     return checker(template.required_permission, namespace=namespace)
+
+
+def _normalize_params(template, params):
+    try:
+        return normalize_job_params(template.default_params or {}, params)
+    except JobParameterError as exc:
+        raise JobParameterError(str(exc)) from exc
 
 
 @bp.route('/')
@@ -78,7 +85,12 @@ def run_job():
     if template is None:
         return _json_error('JOB_TEMPLATE_NOT_FOUND', f'Template not found: {template_code}', 404)
 
-    if not _template_permission_ok(template, params):
+    try:
+        normalized_params = _normalize_params(template, params)
+    except JobParameterError as exc:
+        return _json_error('JOB_PARAMS_INVALID', str(exc), 400)
+
+    if not _template_permission_ok(template, normalized_params):
         log_action(current_user.id, 'job.run', template_code, 'failed', 'template_permission_denied')
         return _json_error('JOB_TEMPLATE_PERMISSION_DENIED', 'No permission to run this template', 403)
 
@@ -88,7 +100,7 @@ def run_job():
         user_id=current_user.id,
         username=current_user.username,
         status='running',
-        params=params,
+        params=normalized_params,
         started_at=now,
         result_payload={},
     )
@@ -98,8 +110,8 @@ def run_job():
     try:
         merged_params, result_payload, duration_ms = execute_job(
             handler=template.handler,
-            default_params=template.default_params or {},
-            runtime_params=params,
+            default_params={},
+            runtime_params=normalized_params,
         )
         run.status = 'success'
         run.params = merged_params
@@ -139,7 +151,12 @@ def schedule_job():
     if template is None:
         return _json_error('JOB_TEMPLATE_NOT_FOUND', f'Template not found: {template_code}', 404)
 
-    if not _template_permission_ok(template, params):
+    try:
+        normalized_params = _normalize_params(template, params)
+    except JobParameterError as exc:
+        return _json_error('JOB_PARAMS_INVALID', str(exc), 400)
+
+    if not _template_permission_ok(template, normalized_params):
         log_action(current_user.id, 'job.schedule', template_code, 'failed', 'template_permission_denied')
         return _json_error('JOB_TEMPLATE_PERMISSION_DENIED', 'No permission to schedule this template', 403)
 
@@ -158,7 +175,7 @@ def schedule_job():
         username=current_user.username,
         cron_expr=cron_expr,
         next_run_at=next_run_at,
-        params=params,
+        params=normalized_params,
         is_active=True,
     )
     db.session.add(item)

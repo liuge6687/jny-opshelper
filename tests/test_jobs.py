@@ -25,6 +25,31 @@ def test_job_templates_and_run_success(client, seed_users):
     assert run_payload['success'] is True
     assert run_payload['data']['status'] == 'success'
     assert run_payload['data']['template_code'] == 'pod_health_scan'
+    assert run_payload['data']['params']['server_targets'] == ['local']
+
+
+def test_job_run_supports_batch_servers(client, seed_users):
+    _login(client, seed_users['operator']['username'], seed_users['operator']['password'])
+
+    response = client.post(
+        '/jobs/run',
+        json={
+            'template_code': 'log_collection',
+            'params': {
+                'namespace': 'prod',
+                'server_targets': ['10.0.0.11', '10.0.0.12', '10.0.0.11'],
+            },
+        },
+    )
+
+    assert response.status_code == 200
+    payload = response.get_json()
+    assert payload['success'] is True
+    assert payload['data']['status'] == 'success'
+    assert payload['data']['params']['server_targets'] == ['10.0.0.11', '10.0.0.12']
+    assert payload['data']['result_payload']['server_count'] == 2
+    assert len(payload['data']['result_payload']['server_results']) == 2
+    assert payload['data']['result_payload']['server_targets'] == ['10.0.0.11', '10.0.0.12']
 
 
 def test_job_template_permission_denied(client, seed_users):
@@ -54,11 +79,13 @@ def test_job_schedule_and_history(client, seed_users):
             'template_code': 'pod_health_scan',
             'cron_expr': '*/10 * * * *',
             'next_run_at': '2026-03-03T12:00:00Z',
-            'params': {'namespace': 'default'},
+            'params': {'namespace': 'default', 'server_targets': 'node-a,node-b'},
         },
     )
     assert schedule_response.status_code == 200
-    assert schedule_response.get_json()['success'] is True
+    schedule_payload = schedule_response.get_json()
+    assert schedule_payload['success'] is True
+    assert schedule_payload['data']['params']['server_targets'] == ['node-a', 'node-b']
 
     run_response = client.post('/jobs/run', json={'template_code': 'pod_health_scan'})
     run_id = run_response.get_json()['data']['id']
@@ -74,3 +101,17 @@ def test_job_schedule_and_history(client, seed_users):
     detail_payload = detail_response.get_json()
     assert detail_payload['success'] is True
     assert detail_payload['data']['id'] == run_id
+
+
+def test_job_rejects_invalid_server_targets(client, seed_users):
+    _login(client, seed_users['operator']['username'], seed_users['operator']['password'])
+
+    response = client.post(
+        '/jobs/run',
+        json={'template_code': 'pod_health_scan', 'params': {'server_targets': {'host': 'node-a'}}},
+    )
+
+    assert response.status_code == 400
+    payload = response.get_json()
+    assert payload['success'] is False
+    assert payload['error']['code'] == 'JOB_PARAMS_INVALID'
