@@ -22,12 +22,15 @@
     <h5 class="mb-3">执行任务</h5>
     <div class="row g-3">
       <div class="col-lg-4">
+        <label for="jobTemplateSelect" class="form-label mb-1">任务模板</label>
         <select id="jobTemplateSelect" class="form-select"></select>
       </div>
       <div class="col-lg-4">
-        <input id="jobNamespaceInput" class="form-control" value="default" placeholder="namespace">
+        <label for="jobNamespaceInput" class="form-label mb-1">执行分组</label>
+        <input id="jobNamespaceInput" class="form-control" value="default" placeholder="例如：default / prod / test">
       </div>
       <div class="col-lg-4 d-grid">
+        <label class="form-label mb-1">&nbsp;</label>
         <button id="jobRunBtn" class="btn btn-primary" type="button">立即执行</button>
       </div>
       <div class="col-12">
@@ -120,7 +123,8 @@
     payload.data.forEach((item) => {
       const opt = document.createElement('option');
       opt.value = item.code;
-      opt.textContent = `${item.name} (${item.code})`;
+      opt.textContent = item.name;
+      opt.title = item.code;
       templateSelect.appendChild(opt);
     });
     updateServerTargetHint();

@@ -18,9 +18,9 @@ def test_job_templates_and_run_success(client, seed_users):
     tmpl_payload = tmpl_response.get_json()
     assert tmpl_payload['success'] is True
     templates = {item['code']: item for item in tmpl_payload['data']}
-    assert templates['pod_health_scan']['name'] == 'Pod 健康巡检'
-    assert templates['log_collection']['name'] == '日志采集'
-    assert templates['configmap_change_preview']['name'] == 'ConfigMap 变更预览'
+    assert templates['pod_health_scan']['name'] == '主机健康巡检'
+    assert templates['log_collection']['name'] == '主机日志采集'
+    assert templates['configmap_change_preview']['name'] == '配置变更预览'
     assert templates['host_connectivity_scan']['name'] == '主机连通性巡检'
 
     run_response = client.post('/jobs/run', json={'template_code': 'pod_health_scan', 'params': {'namespace': 'dev'}})

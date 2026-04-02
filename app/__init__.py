@@ -88,25 +88,25 @@ RBAC_FILE_ACL_SEED = {
 JOB_TEMPLATE_SEED = [
     {
         'code': 'pod_health_scan',
-        'name': 'Pod 健康巡检',
-        'description': '扫描 Pod 状态并汇总健康结果',
-        'required_permission': 'resource.read',
+        'name': '主机健康巡检',
+        'description': '检查目标主机的基础健康状态并汇总结果',
+        'required_permission': 'host.read',
         'handler': 'pod_health_scan',
         'default_params': {'namespace': 'default'},
     },
     {
         'code': 'log_collection',
-        'name': '日志采集',
-        'description': '采集关键日志用于排障分析',
-        'required_permission': 'resource.read',
+        'name': '主机日志采集',
+        'description': '采集目标主机的关键日志用于排障分析',
+        'required_permission': 'host.read',
         'handler': 'log_collection',
         'default_params': {'namespace': 'default', 'tail': 200},
     },
     {
         'code': 'configmap_change_preview',
-        'name': 'ConfigMap 变更预览',
-        'description': '在应用前预览 ConfigMap 变更结果',
-        'required_permission': 'resource.yaml.modify',
+        'name': '配置变更预览',
+        'description': '预览主机配置内容变更结果，便于执行前确认',
+        'required_permission': 'file.read',
         'handler': 'configmap_change_preview',
         'default_params': {'namespace': 'default'},
     },
@@ -370,15 +370,13 @@ def create_app(test_config=None):
 
     from .blueprints.auth.routes import bp as auth_bp
     from .blueprints.dashboard.routes import bp as dashboard_bp
-    from .blueprints.system.routes import bp as system_bp
+    from .blueprints.system import bp as system_bp
     from .blueprints.files.routes import bp as files_bp
     from .blueprints.jobs.routes import bp as jobs_bp
     from .blueprints.hosts.routes import bp as hosts_bp
     from .blueprints.health.routes import bp as health_bp
     from .blueprints.metrics.routes import bp as metrics_bp
-    from .blueprints.docker.routes import bp as docker_bp
     from .blueprints.monitor.routes import bp as monitor_bp
-    from .blueprints.k8s.routes import bp as k8s_bp
     from .blueprints.terminal.routes import bp as terminal_bp
     from .blueprints.audit.routes import bp as audit_bp
 
@@ -390,9 +388,7 @@ def create_app(test_config=None):
     app.register_blueprint(hosts_bp)
     app.register_blueprint(health_bp)
     app.register_blueprint(metrics_bp)
-    app.register_blueprint(docker_bp)
     app.register_blueprint(monitor_bp)
-    app.register_blueprint(k8s_bp)
     app.register_blueprint(terminal_bp)
     app.register_blueprint(audit_bp)
 

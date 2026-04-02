@@ -1,430 +1,281 @@
 {% extends "base.html" %}
 {% block content %}
-
-<!-- 页面标题区 -->
 <div id="dashboard-overview" class="page-header">
   <div>
     <h2 class="page-title">
       <i class="bi bi-speedometer2"></i>
-      平台总览
+      主机运维总览
     </h2>
     <div class="page-breadcrumb">
       <a href="{{ url_for('dashboard.index') }}">首页</a>
       <span>/</span>
-      <span>平台总览</span>
+      <span>主机运维总览</span>
     </div>
   </div>
 </div>
 
-<!-- 统计卡片行 -->
 <div class="row-cards mb-4">
   <div class="stat-card">
     <div class="stat-icon primary">
-      <i class="bi bi-person"></i>
+      <i class="bi bi-hdd-network"></i>
     </div>
     <div class="stat-info">
-      <h4>当前用户</h4>
-      <div class="stat-value">{{ current_user.username }}</div>
+      <h4>纳管主机</h4>
+      <div class="stat-value">{{ stats.total_hosts }}</div>
     </div>
   </div>
-  
+
   <div class="stat-card">
     <div class="stat-icon success">
-      <i class="bi bi-shield-check"></i>
+      <i class="bi bi-wifi"></i>
     </div>
     <div class="stat-info">
-      <h4>用户角色</h4>
-      <div class="stat-value">{{ current_user.role }}</div>
+      <h4>在线主机</h4>
+      <div class="stat-value">{{ stats.online_hosts }}</div>
     </div>
   </div>
-  
+
   <div class="stat-card">
     <div class="stat-icon warning">
-      <i class="bi bi-clock"></i>
+      <i class="bi bi-bell"></i>
     </div>
     <div class="stat-info">
-      <h4>最近登录</h4>
-      <div class="stat-value" style="font-size: 16px;">{{ current_user.last_login or '-' }}</div>
+      <h4>活跃告警</h4>
+      <div class="stat-value">{{ stats.firing_alerts }}</div>
     </div>
   </div>
-  
+
   <div class="stat-card">
     <div class="stat-icon info">
-      <i class="bi bi-cloud"></i>
+      <i class="bi bi-broadcast"></i>
     </div>
     <div class="stat-info">
-      <h4>K8S 集群</h4>
-      <div class="stat-value" style="font-size: 16px;">{{ config.K8S_DEFAULT_NAMESPACE }}</div>
+      <h4>启用渠道</h4>
+      <div class="stat-value">{{ stats.enabled_channels }}</div>
     </div>
   </div>
 </div>
 
-<!-- 图表区域 - 限制高度 400px -->
 <div class="row mb-4">
-  <div class="col-12">
-    <div class="card">
+  <div class="col-lg-6 mb-4 mb-lg-0">
+    <div class="card h-100">
       <div class="card-header">
         <h5 class="card-title">
-          <i class="bi bi-graph-up"></i>
-          系统资源监控
+          <i class="bi bi-person-workspace"></i>
+          当前账号
         </h5>
-        <div class="card-actions">
-          <button class="btn btn-sm btn-outline-secondary">
-            <i class="bi bi-arrow-clockwise"></i> 刷新
-          </button>
-        </div>
       </div>
       <div class="card-body">
-        <!-- 图表容器限制高度 400px -->
-        <div class="chart-container">
-          <canvas id="resourceChart"></canvas>
+        <div class="d-flex justify-content-between py-2 border-bottom">
+          <span class="text-secondary">用户名</span>
+          <strong>{{ current_user.username }}</strong>
+        </div>
+        <div class="d-flex justify-content-between py-2 border-bottom">
+          <span class="text-secondary">角色</span>
+          <strong>{{ role_label }}</strong>
+        </div>
+        <div class="d-flex justify-content-between py-2 border-bottom">
+          <span class="text-secondary">启用主机</span>
+          <strong>{{ stats.active_hosts }}</strong>
+        </div>
+        <div class="d-flex justify-content-between py-2 border-bottom">
+          <span class="text-secondary">离线主机</span>
+          <strong>{{ stats.offline_hosts }}</strong>
+        </div>
+        <div class="d-flex justify-content-between py-2 border-bottom">
+          <span class="text-secondary">任务执行总数</span>
+          <strong>{{ stats.job_runs }}</strong>
+        </div>
+        <div class="d-flex justify-content-between py-2">
+          <span class="text-secondary">最近登录</span>
+          <strong>{{ current_user.last_login.strftime('%Y-%m-%d %H:%M:%S') if current_user.last_login else '-' }}</strong>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="col-lg-6">
+    <div class="card h-100">
+      <div class="card-header">
+        <h5 class="card-title">
+          <i class="bi bi-lightning-charge"></i>
+          常用入口
+        </h5>
+      </div>
+      <div class="card-body">
+        <div class="d-grid gap-2">
+          <a class="btn btn-primary" href="{{ url_for('hosts.index') }}">
+            <i class="bi bi-hdd-network"></i>
+            进入主机管理
+          </a>
+          <a class="btn btn-outline-primary" href="{{ url_for('monitor.index') }}">
+            <i class="bi bi-speedometer2"></i>
+            查看系统监控
+          </a>
+          <a class="btn btn-outline-primary" href="{{ url_for('jobs.index') }}">
+            <i class="bi bi-list-task"></i>
+            执行自动化任务
+          </a>
+          <a class="btn btn-outline-secondary" href="{{ url_for('system.file_browser') }}">
+            <i class="bi bi-folder2-open"></i>
+            打开文件浏览器
+          </a>
+          {% if current_user.role == 'admin' %}
+          <a class="btn btn-outline-secondary" href="{{ url_for('monitor.notifications') }}">
+            <i class="bi bi-broadcast"></i>
+            管理企业微信通知
+          </a>
+          <a class="btn btn-outline-secondary" href="{{ url_for('audit.dashboard') }}">
+            <i class="bi bi-journal-text"></i>
+            查看审计大屏
+          </a>
+          {% endif %}
         </div>
       </div>
     </div>
   </div>
 </div>
 
-<!-- 表格数据区域 - 支持滚动 -->
 <div class="row">
-  <div class="col-lg-6 mb-4">
-    <div class="card">
+  <div class="col-xl-4 mb-4">
+    <div class="card h-100">
       <div class="card-header">
         <h5 class="card-title">
-          <i class="bi bi-box-seam"></i>
-          最近容器
+          <i class="bi bi-hdd-stack"></i>
+          最近更新的主机
         </h5>
-        <a href="{{ url_for('docker.containers') }}" class="btn btn-sm btn-primary">
-          查看全部
-        </a>
       </div>
-      <div class="card-body">
-        <!-- 表格容器设置 max-height 并支持滚动 -->
+      <div class="card-body p-0">
+        {% if recent_hosts %}
         <div class="table-container table-container-sm">
-          <table class="table">
+          <table class="table mb-0">
             <thead>
               <tr>
-                <th>容器名称</th>
+                <th>名称</th>
+                <th>地址</th>
                 <th>状态</th>
-                <th>镜像</th>
               </tr>
             </thead>
             <tbody>
+              {% for item in recent_hosts %}
               <tr>
-                <td>nginx-web</td>
-                <td><span class="badge-status running"><i class="bi bi-circle-fill"></i> 运行中</span></td>
-                <td>nginx:latest</td>
+                <td>{{ item.name }}</td>
+                <td><code>{{ item.hostname }}:{{ item.port }}</code></td>
+                <td>
+                  {% if not item.is_active %}
+                  <span class="badge text-bg-secondary">disabled</span>
+                  {% elif item.status == 'online' %}
+                  <span class="badge text-bg-success">online</span>
+                  {% elif item.status == 'maintenance' %}
+                  <span class="badge text-bg-warning">maintenance</span>
+                  {% else %}
+                  <span class="badge text-bg-danger">offline</span>
+                  {% endif %}
+                </td>
               </tr>
-              <tr>
-                <td>mysql-db</td>
-                <td><span class="badge-status running"><i class="bi bi-circle-fill"></i> 运行中</span></td>
-                <td>mysql:8.0</td>
-              </tr>
-              <tr>
-                <td>redis-cache</td>
-                <td><span class="badge-status stopped"><i class="bi bi-circle-fill"></i> 已停止</span></td>
-                <td>redis:alpine</td>
-              </tr>
-              <tr>
-                <td>api-server</td>
-                <td><span class="badge-status running"><i class="bi bi-circle-fill"></i> 运行中</span></td>
-                <td>myapp/api:v2</td>
-              </tr>
-              <tr>
-                <td>worker-1</td>
-                <td><span class="badge-status pending"><i class="bi bi-circle-fill"></i> 启动中</span></td>
-                <td>myapp/worker:latest</td>
-              </tr>
-              <tr>
-                <td>worker-2</td>
-                <td><span class="badge-status running"><i class="bi bi-circle-fill"></i> 运行中</span></td>
-                <td>myapp/worker:latest</td>
-              </tr>
-              <tr>
-                <td>monitor</td>
-                <td><span class="badge-status running"><i class="bi bi-circle-fill"></i> 运行中</span></td>
-                <td>prom/prometheus:latest</td>
-              </tr>
+              {% endfor %}
             </tbody>
           </table>
         </div>
+        {% else %}
+        <div class="empty-state">
+          <i class="bi bi-hdd-network"></i>
+          <h4>还没有主机</h4>
+          <p>先在主机管理中录入服务器，再测试 SSH 和查看监控。</p>
+        </div>
+        {% endif %}
       </div>
     </div>
   </div>
-  
-  <div class="col-lg-6 mb-4">
-    <div class="card">
+
+  <div class="col-xl-4 mb-4">
+    <div class="card h-100">
       <div class="card-header">
         <h5 class="card-title">
-          <i class="bi bi-cpu"></i>
-          最近 Pods
+          <i class="bi bi-list-task"></i>
+          最近任务执行
         </h5>
-        <a href="{{ url_for('k8s.pods') }}" class="btn btn-sm btn-primary">
-          查看全部
-        </a>
       </div>
-      <div class="card-body">
-        <!-- 表格容器设置 max-height 并支持滚动 -->
+      <div class="card-body p-0">
+        {% if recent_job_runs %}
         <div class="table-container table-container-sm">
-          <table class="table">
+          <table class="table mb-0">
             <thead>
               <tr>
-                <th>Pod 名称</th>
+                <th>模板</th>
                 <th>状态</th>
-                <th>命名空间</th>
+                <th>时间</th>
               </tr>
             </thead>
             <tbody>
+              {% for item in recent_job_runs %}
               <tr>
-                <td>frontend-abc123</td>
-                <td><span class="badge-status running"><i class="bi bi-circle-fill"></i> Running</span></td>
-                <td>default</td>
+                <td>{{ item.template.name if item.template else item.template_id }}</td>
+                <td>
+                  {% if item.status == 'success' %}
+                  <span class="badge text-bg-success">success</span>
+                  {% elif item.status == 'failed' %}
+                  <span class="badge text-bg-danger">failed</span>
+                  {% else %}
+                  <span class="badge text-bg-secondary">{{ item.status }}</span>
+                  {% endif %}
+                </td>
+                <td>{{ item.created_at.strftime('%m-%d %H:%M:%S') if item.created_at else '-' }}</td>
               </tr>
-              <tr>
-                <td>backend-xyz789</td>
-                <td><span class="badge-status running"><i class="bi bi-circle-fill"></i> Running</span></td>
-                <td>default</td>
-              </tr>
-              <tr>
-                <td>db-primary-0</td>
-                <td><span class="badge-status running"><i class="bi bi-circle-fill"></i> Running</span></td>
-                <td>production</td>
-              </tr>
-              <tr>
-                <td>cache-redis-0</td>
-                <td><span class="badge-status unhealthy"><i class="bi bi-circle-fill"></i> Error</span></td>
-                <td>production</td>
-              </tr>
-              <tr>
-                <td>worker-job-abc</td>
-                <td><span class="badge-status stopped"><i class="bi bi-circle-fill"></i> Succeeded</span></td>
-                <td>default</td>
-              </tr>
-              <tr>
-                <td>ingress-controller</td>
-                <td><span class="badge-status running"><i class="bi bi-circle-fill"></i> Running</span></td>
-                <td>kube-system</td>
-              </tr>
-              <tr>
-                <td>metrics-server</td>
-                <td><span class="badge-status running"><i class="bi bi-circle-fill"></i> Running</span></td>
-                <td>kube-system</td>
-              </tr>
+              {% endfor %}
             </tbody>
           </table>
         </div>
+        {% else %}
+        <div class="empty-state">
+          <i class="bi bi-play-circle"></i>
+          <h4>暂无执行记录</h4>
+          <p>自动化任务执行后，这里会展示最近的运行状态。</p>
+        </div>
+        {% endif %}
       </div>
     </div>
   </div>
-</div>
 
-<!-- 操作建议卡片 -->
-<div class="row">
-  <div class="col-12">
-    <div class="card">
+  <div class="col-xl-4 mb-4">
+    <div class="card h-100">
       <div class="card-header">
         <h5 class="card-title">
-          <i class="bi bi-lightbulb"></i>
-          操作建议
+          <i class="bi bi-exclamation-triangle"></i>
+          最近告警
         </h5>
       </div>
       <div class="card-body">
-        <div class="row">
-          <div class="col-md-4 mb-3 mb-md-0">
-            <div class="d-flex align-items-start gap-3">
-              <div class="stat-icon primary">
-                <i class="bi bi-list-task"></i>
-              </div>
+        {% if recent_alerts %}
+        <div class="d-flex flex-column gap-3">
+          {% for item in recent_alerts %}
+          <div class="border rounded p-3">
+            <div class="d-flex justify-content-between align-items-start gap-3">
               <div>
-                <h6 class="mb-1">模块导航</h6>
-                <p class="text-secondary mb-0" style="font-size: 13px;">从左侧导航进入目标模块进行管理操作</p>
+                <div class="fw-semibold">{{ item.title }}</div>
+                <div class="text-secondary small">{{ item.target or 'system' }} / {{ item.status }}</div>
               </div>
+              {% if item.level == 'critical' %}
+              <span class="badge text-bg-danger">critical</span>
+              {% elif item.level == 'warning' %}
+              <span class="badge text-bg-warning">warning</span>
+              {% else %}
+              <span class="badge text-bg-secondary">{{ item.level }}</span>
+              {% endif %}
             </div>
+            <div class="text-secondary small mt-2">{{ item.fired_at.strftime('%Y-%m-%d %H:%M:%S') if item.fired_at else '-' }}</div>
           </div>
-          <div class="col-md-4 mb-3 mb-md-0">
-            <div class="d-flex align-items-start gap-3">
-              <div class="stat-icon warning">
-                <i class="bi bi-journal-text"></i>
-              </div>
-              <div>
-                <h6 class="mb-1">审计追踪</h6>
-                <p class="text-secondary mb-0" style="font-size: 13px;">资源查询和变更后查看审计日志记录</p>
-              </div>
-            </div>
-          </div>
-          <div class="col-md-4">
-            <div class="d-flex align-items-start gap-3">
-              <div class="stat-icon danger">
-                <i class="bi bi-exclamation-triangle"></i>
-              </div>
-              <div>
-                <h6 class="mb-1">异常处理</h6>
-                <p class="text-secondary mb-0" style="font-size: 13px;">异常时优先检查集群连接和权限配置</p>
-              </div>
-            </div>
-          </div>
+          {% endfor %}
         </div>
+        {% else %}
+        <div class="empty-state">
+          <i class="bi bi-shield-check"></i>
+          <h4>暂无告警</h4>
+          <p>当前没有新的主机或系统告警。</p>
+        </div>
+        {% endif %}
       </div>
     </div>
   </div>
 </div>
-
-<script>
-  // 系统资源监控图表 - 每10秒自动更新
-  document.addEventListener('DOMContentLoaded', function() {
-    const ctx = document.getElementById('resourceChart');
-    if (!ctx) return;
-    
-    // 初始化数据 - 保留最近8个时间点
-    const maxDataPoints = 8;
-    let labels = [];
-    let cpuData = [];
-    let memData = [];
-    
-    // 初始化时间标签和数据
-    function initData() {
-      const now = new Date();
-      for (let i = maxDataPoints - 1; i >= 0; i--) {
-        const time = new Date(now.getTime() - i * 10000); // 10秒间隔
-        labels.push(time.toLocaleTimeString('zh-CN', { hour: '2-digit', minute: '2-digit', second: '2-digit' }));
-        // 初始随机值
-        cpuData.push(Math.floor(Math.random() * 40) + 30); // 30-70%
-        memData.push(Math.floor(Math.random() * 30) + 40);  // 40-70%
-      }
-    }
-    
-    initData();
-    
-    // 创建图表
-    const chart = new Chart(ctx, {
-      type: 'line',
-      data: {
-        labels: labels,
-        datasets: [
-          {
-            label: 'CPU 使用率 (%)',
-            data: cpuData,
-            borderColor: '#3b82f6',
-            backgroundColor: 'rgba(59, 130, 246, 0.1)',
-            tension: 0.4,
-            fill: true,
-            borderWidth: 2,
-            pointRadius: 3,
-            pointBackgroundColor: '#3b82f6'
-          },
-          {
-            label: '内存使用率 (%)',
-            data: memData,
-            borderColor: '#10b981',
-            backgroundColor: 'rgba(16, 185, 129, 0.1)',
-            tension: 0.4,
-            fill: true,
-            borderWidth: 2,
-            pointRadius: 3,
-            pointBackgroundColor: '#10b981'
-          }
-        ]
-      },
-      options: {
-        responsive: true,
-        maintainAspectRatio: false,
-        animation: {
-          duration: 500
-        },
-        plugins: {
-          legend: {
-            position: 'top',
-          },
-          tooltip: {
-            mode: 'index',
-            intersect: false,
-          }
-        },
-        scales: {
-          y: {
-            beginAtZero: true,
-            max: 100,
-            ticks: {
-              callback: function(value) {
-                return value + '%';
-              }
-            }
-          },
-          x: {
-            ticks: {
-              maxRotation: 45,
-              minRotation: 45
-            }
-          }
-        },
-        interaction: {
-          mode: 'nearest',
-          axis: 'x',
-          intersect: false
-        }
-      }
-    });
-    
-    // 每10秒更新一次数据
-    setInterval(function() {
-      // 生成新的数据点 - 基于之前的数据有小幅波动
-      const lastCpu = cpuData[cpuData.length - 1];
-      const lastMem = memData[memData.length - 1];
-      
-      // CPU波动范围: -10 到 +10，但保持在20-90之间
-      let newCpu = lastCpu + Math.floor(Math.random() * 21) - 10;
-      newCpu = Math.max(20, Math.min(90, newCpu));
-      
-      // 内存波动范围: -5 到 +5，但保持在30-85之间
-      let newMem = lastMem + Math.floor(Math.random() * 11) - 5;
-      newMem = Math.max(30, Math.min(85, newMem));
-      
-      // 添加新时间点
-      const now = new Date();
-      const newLabel = now.toLocaleTimeString('zh-CN', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
-      
-      // 更新数据
-      labels.push(newLabel);
-      cpuData.push(newCpu);
-      memData.push(newMem);
-      
-      // 移除最旧的数据点，保持8个点
-      if (labels.length > maxDataPoints) {
-        labels.shift();
-        cpuData.shift();
-        memData.shift();
-      }
-      
-      // 更新图表
-      chart.update();
-    }, 10000); // 10秒 = 10000毫秒
-    
-    // 刷新按钮功能
-    document.querySelector('.card-actions .btn')?.addEventListener('click', function() {
-      // 手动触发一次更新
-      const lastCpu = cpuData[cpuData.length - 1];
-      const lastMem = memData[memData.length - 1];
-      
-      let newCpu = lastCpu + Math.floor(Math.random() * 21) - 10;
-      newCpu = Math.max(20, Math.min(90, newCpu));
-      
-      let newMem = lastMem + Math.floor(Math.random() * 11) - 5;
-      newMem = Math.max(30, Math.min(85, newMem));
-      
-      const now = new Date();
-      const newLabel = now.toLocaleTimeString('zh-CN', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
-      
-      labels.push(newLabel);
-      cpuData.push(newCpu);
-      memData.push(newMem);
-      
-      if (labels.length > maxDataPoints) {
-        labels.shift();
-        cpuData.shift();
-        memData.shift();
-      }
-      
-      chart.update();
-    });
-  });
-</script>
 {% endblock %}

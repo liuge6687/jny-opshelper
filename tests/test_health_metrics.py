@@ -25,7 +25,7 @@ def test_metrics_summary_for_admin(client, seed_users):
     # Generate some traffic samples.
     client.get('/monitor/api')
     client.get('/audit/api/stats/summary')
-    client.get('/k8s/nodes')
+    client.get('/hosts/')
 
     response = client.get('/metrics/summary?minutes=60&top=5')
     assert response.status_code == 200
