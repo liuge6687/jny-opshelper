@@ -1,0 +1,16 @@
+.git
+.gitignore
+.pytest_cache
+.pytest_tmp
+__pycache__
+*.pyc
+*.pyo
+*.pyd
+.venv
+venv
+env
+instance/*.db-journal
+instance/tmp*
+tests
+docs
+README.md

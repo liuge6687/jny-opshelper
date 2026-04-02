@@ -1,0 +1,18 @@
+services:
+  opshelper:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: opshelper
+    restart: unless-stopped
+    ports:
+      - "5000:5000"
+    environment:
+      SECRET_KEY: "change-this-secret-key"
+      SECRET_ENCRYPTION_KEY: "change-this-encryption-key"
+      JWT_SECRET_KEY: "change-this-jwt-key"
+      FILE_BROWSER_ROOT: "/mnt/shared"
+      HOST_CONNECTIVITY_SCAN_MAX_WORKERS: "20"
+    volumes:
+      - ./instance:/app/instance
+      - ./shared:/mnt/shared
