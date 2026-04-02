@@ -14,6 +14,8 @@ let networkChart = null;
 let lastNetworkSnapshot = null;
 let failureCount = 0;
 let nextTimer = null;
+let managedHosts = [];
+let selectedManagedHostId = null;
 
 function formatBytes(bytes) {
   if (!bytes || bytes <= 0) return '0 B';
@@ -27,24 +29,25 @@ function formatBytes(bytes) {
   return `${value.toFixed(1)} ${units[idx]}`;
 }
 
+function formatDateTime(value) {
+  if (!value) return '-';
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return value;
+  return date.toLocaleString([], { hour12: false });
+}
+
 function pushPoint(series, value) {
   series.push(value);
-  if (series.length > MAX_POINTS) {
-    series.shift();
-  }
+  if (series.length > MAX_POINTS) series.shift();
 }
 
 function updateStatusBadge(state, text) {
   const badge = document.getElementById('monitorStatusBadge');
   if (!badge) return;
   badge.className = 'badge';
-  if (state === 'ok') {
-    badge.classList.add('text-bg-success');
-  } else if (state === 'warn') {
-    badge.classList.add('text-bg-warning');
-  } else {
-    badge.classList.add('text-bg-secondary');
-  }
+  if (state === 'ok') badge.classList.add('text-bg-success');
+  else if (state === 'warn') badge.classList.add('text-bg-warning');
+  else badge.classList.add('text-bg-secondary');
   badge.textContent = text;
 }
 
@@ -68,13 +71,9 @@ function updateGauge(id, value) {
   const safeValue = Math.max(0, Math.min(100, Number(value || 0)));
   el.style.width = `${safeValue}%`;
   el.classList.remove('bg-success', 'bg-warning', 'bg-danger');
-  if (safeValue >= 90) {
-    el.classList.add('bg-danger');
-  } else if (safeValue >= 75) {
-    el.classList.add('bg-warning');
-  } else {
-    el.classList.add('bg-success');
-  }
+  if (safeValue >= 90) el.classList.add('bg-danger');
+  else if (safeValue >= 75) el.classList.add('bg-warning');
+  else el.classList.add('bg-success');
 }
 
 function initCharts() {
@@ -142,12 +141,9 @@ function computeNetworkRate(metrics) {
 }
 
 function addPoint(metrics, netRate, useMetricTimestamp = false, metricTimestamp = null) {
-  let label;
-  if (useMetricTimestamp && metricTimestamp) {
-    label = new Date(metricTimestamp).toLocaleTimeString([], { hour12: false });
-  } else {
-    label = new Date().toLocaleTimeString([], { hour12: false });
-  }
+  const label = useMetricTimestamp && metricTimestamp
+    ? new Date(metricTimestamp).toLocaleTimeString([], { hour12: false })
+    : new Date().toLocaleTimeString([], { hour12: false });
 
   labels.push(label);
   if (labels.length > MAX_POINTS) labels.shift();
@@ -177,9 +173,12 @@ function refreshChartData() {
 }
 
 function updateMetricCards(metrics, netRate) {
-  if (document.getElementById('cpu')) document.getElementById('cpu').textContent = Number(metrics.cpu || 0).toFixed(1);
-  if (document.getElementById('mem')) document.getElementById('mem').textContent = Number(metrics.memory || 0).toFixed(1);
-  if (document.getElementById('disk')) document.getElementById('disk').textContent = Number(metrics.disk || 0).toFixed(1);
+  const cpuEl = document.getElementById('cpu');
+  const memEl = document.getElementById('mem');
+  const diskEl = document.getElementById('disk');
+  if (cpuEl) cpuEl.textContent = Number(metrics.cpu || 0).toFixed(1);
+  if (memEl) memEl.textContent = Number(metrics.memory || 0).toFixed(1);
+  if (diskEl) diskEl.textContent = Number(metrics.disk || 0).toFixed(1);
 
   updateGauge('cpu-gauge', metrics.cpu);
   updateGauge('mem-gauge', metrics.memory);
@@ -187,9 +186,7 @@ function updateMetricCards(metrics, netRate) {
 
   const netEl = document.getElementById('net');
   if (netEl) {
-    const sent = formatBytes(netRate.sentRate);
-    const recv = formatBytes(netRate.recvRate);
-    netEl.textContent = `${sent}/s / ${recv}/s`;
+    netEl.textContent = `${formatBytes(netRate.sentRate)}/s / ${formatBytes(netRate.recvRate)}/s`;
   }
 }
 
@@ -211,13 +208,207 @@ function renderAlerts(payload) {
     return;
   }
 
-  const lines = active.slice(0, 6).map((item) => {
+  listEl.innerHTML = active.slice(0, 6).map((item) => {
     const level = item.level || 'info';
     const title = item.title || 'Alert';
     const value = item.metric_value != null ? ` (${item.metric_value})` : '';
-    return `<div class="mb-1"><span class="badge text-bg-${level === 'critical' ? 'danger' : level === 'warning' ? 'warning' : 'info'}">${level}</span> ${title}${value}</div>`;
+    const badgeType = level === 'critical' ? 'danger' : level === 'warning' ? 'warning' : 'info';
+    return `<div class="mb-1"><span class="badge text-bg-${badgeType}">${level}</span> ${title}${value}</div>`;
+  }).join('');
+}
+
+function updateManagedHostSummary(items) {
+  const total = items.length;
+  const active = items.filter((item) => item.is_active).length;
+  const online = items.filter((item) => item.is_active && item.status === 'online').length;
+  const offline = items.filter((item) => item.is_active && item.status === 'offline').length;
+
+  const totalEl = document.getElementById('managedHostTotal');
+  const activeEl = document.getElementById('managedHostActive');
+  const onlineEl = document.getElementById('managedHostOnline');
+  const offlineEl = document.getElementById('managedHostOffline');
+  const summaryEl = document.getElementById('managedHostSummaryText');
+
+  if (totalEl) totalEl.textContent = String(total);
+  if (activeEl) activeEl.textContent = String(active);
+  if (onlineEl) onlineEl.textContent = String(online);
+  if (offlineEl) offlineEl.textContent = String(offline);
+  if (summaryEl) {
+    summaryEl.textContent = total
+      ? `已纳管 ${total} 台主机，其中启用 ${active} 台，在线 ${online} 台，离线 ${offline} 台。`
+      : '尚未获取主机状态。';
+  }
+}
+
+function renderManagedHostSelect(items) {
+  const selectEl = document.getElementById('managedHostSelect');
+  const emptyEl = document.getElementById('managedHostEmpty');
+  const panelEl = document.getElementById('managedHostPanel');
+  if (!selectEl) return;
+
+  selectEl.innerHTML = '';
+  if (!items.length) {
+    const option = document.createElement('option');
+    option.value = '';
+    option.textContent = '暂无主机';
+    selectEl.appendChild(option);
+    selectEl.disabled = true;
+    if (emptyEl) emptyEl.classList.remove('d-none');
+    if (panelEl) panelEl.classList.add('d-none');
+    return;
+  }
+
+  selectEl.disabled = false;
+  if (emptyEl) emptyEl.classList.add('d-none');
+
+  items.forEach((item) => {
+    const option = document.createElement('option');
+    option.value = String(item.id);
+    option.textContent = `${item.name} (${item.hostname})`;
+    selectEl.appendChild(option);
   });
-  listEl.innerHTML = lines.join('');
+
+  if (!selectedManagedHostId || !items.some((item) => String(item.id) === String(selectedManagedHostId))) {
+    selectedManagedHostId = items[0].id;
+  }
+  selectEl.value = String(selectedManagedHostId);
+}
+
+function renderManagedHostDetail(item) {
+  const panelEl = document.getElementById('managedHostPanel');
+  if (!panelEl) return;
+  if (!item) {
+    panelEl.classList.add('d-none');
+    return;
+  }
+  panelEl.classList.remove('d-none');
+
+  const statusText = item.is_active ? item.status || '-' : 'disabled';
+  const latencyText = item.last_latency_ms != null ? `${item.last_latency_ms} ms` : '-';
+
+  const nameEl = document.getElementById('managedHostName');
+  const statusEl = document.getElementById('managedHostStatus');
+  const addressEl = document.getElementById('managedHostAddress');
+  const checkedAtEl = document.getElementById('managedHostCheckedAt');
+  const errorEl = document.getElementById('managedHostError');
+
+  if (nameEl) nameEl.textContent = item.name || '-';
+  if (statusEl) {
+    const badgeClass = !item.is_active
+      ? 'stopped'
+      : item.status === 'online'
+        ? 'healthy'
+        : item.status === 'maintenance'
+          ? 'pending'
+          : 'unhealthy';
+    statusEl.innerHTML = `<span class="badge-status ${badgeClass}">${statusText}</span><span class="small text-muted ms-2">${latencyText}</span>`;
+  }
+  if (addressEl) {
+    const remoteName = item.remote_hostname && item.remote_hostname !== item.hostname ? ` / ${item.remote_hostname}` : '';
+    addressEl.textContent = `${item.hostname || '-'}:${item.port || '-'}${remoteName}`;
+  }
+  if (checkedAtEl) checkedAtEl.textContent = formatDateTime(item.last_check_at);
+  if (errorEl) errorEl.textContent = item.last_error || '-';
+}
+
+function setRemoteMetricsError(message) {
+  const errorEl = document.getElementById('remoteMetricsError');
+  if (!errorEl) return;
+  if (!message) {
+    errorEl.classList.add('d-none');
+    errorEl.textContent = '';
+    return;
+  }
+  errorEl.classList.remove('d-none');
+  errorEl.textContent = message;
+}
+
+function renderRemoteMetrics(metrics, checkedAt) {
+  const cpuEl = document.getElementById('remoteCpu');
+  const memEl = document.getElementById('remoteMem');
+  const diskEl = document.getElementById('remoteDisk');
+  const memDetailEl = document.getElementById('remoteMemDetail');
+  const diskDetailEl = document.getElementById('remoteDiskDetail');
+  const checkedAtEl = document.getElementById('remoteMetricsCheckedAt');
+
+  if (!metrics) {
+    if (cpuEl) cpuEl.textContent = '-';
+    if (memEl) memEl.textContent = '-';
+    if (diskEl) diskEl.textContent = '-';
+    if (memDetailEl) memDetailEl.textContent = '-';
+    if (diskDetailEl) diskDetailEl.textContent = '-';
+    if (checkedAtEl) checkedAtEl.textContent = '最后采集: --';
+    updateGauge('remote-cpu-gauge', 0);
+    updateGauge('remote-mem-gauge', 0);
+    updateGauge('remote-disk-gauge', 0);
+    return;
+  }
+
+  if (cpuEl) cpuEl.textContent = Number(metrics.cpu || 0).toFixed(1);
+  if (memEl) memEl.textContent = Number(metrics.memory || 0).toFixed(1);
+  if (diskEl) diskEl.textContent = Number(metrics.disk || 0).toFixed(1);
+  if (memDetailEl) memDetailEl.textContent = `${Number(metrics.memory_used_mb || 0).toFixed(1)} / ${Number(metrics.memory_total_mb || 0).toFixed(1)} MB`;
+  if (diskDetailEl) diskDetailEl.textContent = `${formatBytes(metrics.disk_used_bytes || 0)} / ${formatBytes(metrics.disk_total_bytes || 0)}`;
+  if (checkedAtEl) checkedAtEl.textContent = `最后采集: ${formatDateTime(checkedAt)}`;
+
+  updateGauge('remote-cpu-gauge', metrics.cpu);
+  updateGauge('remote-mem-gauge', metrics.memory);
+  updateGauge('remote-disk-gauge', metrics.disk);
+}
+
+async function fetchManagedHostDetail(hostId) {
+  if (!window.APP_MANAGED_HOSTS_ENDPOINT || !hostId) return;
+  try {
+    const res = await fetch(`${window.APP_MANAGED_HOSTS_ENDPOINT}/${hostId}`, { cache: 'no-store' });
+    if (!res.ok) throw new Error(`host detail status ${res.status}`);
+    const payload = await res.json();
+    renderManagedHostDetail(payload?.item || null);
+  } catch (_err) {
+    renderManagedHostDetail(null);
+  }
+}
+
+async function fetchManagedHostMetrics(hostId) {
+  if (!window.APP_MANAGED_HOSTS_ENDPOINT || !hostId) {
+    renderRemoteMetrics(null, null);
+    return;
+  }
+  try {
+    const res = await fetch(`${window.APP_MANAGED_HOSTS_ENDPOINT}/${hostId}/metrics`, { cache: 'no-store' });
+    const payload = await res.json();
+    if (!res.ok || !payload.ok) {
+      throw new Error(payload?.error || payload?.message || `host metrics status ${res.status}`);
+    }
+    setRemoteMetricsError('');
+    renderRemoteMetrics(payload.metrics || null, payload.checked_at);
+    if (payload.host) renderManagedHostDetail(payload.host);
+  } catch (err) {
+    renderRemoteMetrics(null, null);
+    setRemoteMetricsError(err.message || '远程主机指标获取失败。');
+  }
+}
+
+async function fetchManagedHosts() {
+  if (!window.APP_MANAGED_HOSTS_ENDPOINT) return;
+  try {
+    const res = await fetch(window.APP_MANAGED_HOSTS_ENDPOINT, { cache: 'no-store' });
+    if (!res.ok) throw new Error(`host list status ${res.status}`);
+    const payload = await res.json();
+    managedHosts = payload?.items || [];
+    updateManagedHostSummary(managedHosts);
+    renderManagedHostSelect(managedHosts);
+    if (managedHosts.length) {
+      await fetchManagedHostDetail(selectedManagedHostId);
+      await fetchManagedHostMetrics(selectedManagedHostId);
+    } else {
+      renderManagedHostDetail(null);
+      renderRemoteMetrics(null, null);
+    }
+  } catch (_err) {
+    updateManagedHostSummary([]);
+    renderManagedHostDetail(null);
+    renderRemoteMetrics(null, null);
+  }
 }
 
 async function fetchAlerts() {
@@ -227,34 +418,13 @@ async function fetchAlerts() {
     if (!res.ok) throw new Error(`alert status ${res.status}`);
     const payload = await res.json();
     renderAlerts(payload);
-  } catch (err) {
-    // Ignore alert panel errors to avoid blocking core metrics refresh.
+  } catch (_err) {
+    // Ignore alert panel errors.
   }
 }
 
 async function fetchHistory() {
-  if (!window.APP_HISTORY_ENDPOINT) return;
-  try {
-    const res = await fetch(`${window.APP_HISTORY_ENDPOINT}?minutes=60&limit=120`, { cache: 'no-store' });
-    if (!res.ok) return;
-    const payload = await res.json();
-    const points = payload?.points || [];
-
-    points.forEach((p) => {
-      const metrics = {
-        cpu: Number(p.cpu || 0),
-        memory: Number(p.memory || 0),
-        disk: Number(p.disk || 0),
-        net_sent: Number(p.net_sent || 0),
-        net_recv: Number(p.net_recv || 0),
-      };
-      const netRate = computeNetworkRate(metrics);
-      addPoint(metrics, netRate, true, p.timestamp);
-    });
-    refreshChartData();
-  } catch (err) {
-    // Ignore history loading errors.
-  }
+  return Promise.resolve();
 }
 
 function nextDelay() {
@@ -276,9 +446,7 @@ async function refreshMetrics() {
 
   try {
     const res = await fetch(window.APP_METRICS_ENDPOINT, { cache: 'no-store' });
-    if (!res.ok) {
-      throw new Error(`metrics status ${res.status}`);
-    }
+    if (!res.ok) throw new Error(`metrics status ${res.status}`);
     const data = await res.json();
     const netRate = computeNetworkRate(data);
 
@@ -291,7 +459,8 @@ async function refreshMetrics() {
     showRefreshError(false);
     updateStatusBadge('ok', '数据状态: 正常');
     fetchAlerts();
-  } catch (err) {
+    if (selectedManagedHostId) fetchManagedHostMetrics(selectedManagedHostId);
+  } catch (_err) {
     failureCount += 1;
     showRefreshError(true);
     updateStatusBadge('warn', `数据状态: 异常，${Math.round(nextDelay() / 1000)}s后重试`);
@@ -308,14 +477,24 @@ function bindActions() {
       scheduleNextPoll(true);
     });
   }
+
+  const managedHostSelect = document.getElementById('managedHostSelect');
+  if (managedHostSelect) {
+    managedHostSelect.addEventListener('change', async (event) => {
+      selectedManagedHostId = event.target.value;
+      await fetchManagedHostDetail(selectedManagedHostId);
+      await fetchManagedHostMetrics(selectedManagedHostId);
+    });
+  }
 }
 
 function startMonitorLoop() {
   if (!window.APP_METRICS_ENDPOINT) return;
-  initCharts();
   bindActions();
   fetchHistory().finally(() => {
-    scheduleNextPoll(true);
+    fetchManagedHosts().finally(() => {
+      scheduleNextPoll(true);
+    });
   });
 }
 

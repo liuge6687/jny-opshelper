@@ -1,0 +1,217 @@
+{% extends "base.html" %}
+{% block content %}
+<div class="page-header">
+  <div>
+    <h2 class="page-title">
+      <i class="bi bi-bell"></i>
+      告警通知
+    </h2>
+    <div class="page-breadcrumb">
+      <a href="{{ url_for('dashboard.index') }}">首页</a>
+      <span>/</span>
+      <a href="{{ url_for('monitor.index') }}">系统监控</a>
+      <span>/</span>
+      <span>通知渠道</span>
+    </div>
+  </div>
+</div>
+
+<div class="card mb-3">
+  <div class="card-header">
+    <h5 class="card-title">
+      <i class="bi bi-sliders"></i>
+      {% if editing_channel %}编辑通知渠道{% else %}新增通知渠道{% endif %}
+    </h5>
+    {% if editing_channel %}
+    <a class="btn btn-outline-secondary btn-sm" href="{{ url_for('monitor.notifications') }}">切换为新增</a>
+    {% endif %}
+  </div>
+  <div class="card-body">
+    <form method="post" action="{% if editing_channel %}{{ url_for('monitor.update_notification_channel', channel_id=editing_channel.id) }}{% else %}{{ url_for('monitor.create_notification_channel') }}{% endif %}">
+      <input type="hidden" name="next" value="{{ request.full_path if request.query_string else request.path }}">
+      <div class="row g-3">
+        <div class="col-lg-4">
+          <label class="form-label" for="channelName">渠道名称</label>
+          <input id="channelName" name="name" class="form-control" required value="{{ editing_channel.name if editing_channel else '' }}" placeholder="wecom-prod-alerts">
+        </div>
+        <div class="col-lg-3">
+          <label class="form-label" for="channelType">渠道类型</label>
+          <select id="channelType" name="channel_type" class="form-select">
+            <option value="wecom_webhook" selected>企业微信 Webhook</option>
+          </select>
+        </div>
+        <div class="col-lg-5">
+          <label class="form-label" for="webhookUrl">Webhook 地址</label>
+          <input id="webhookUrl" name="webhook_url" class="form-control" placeholder="{% if editing_channel %}留空表示保留已配置地址{% else %}https://qyapi.weixin.qq.com/cgi-bin/webhook/send?key=...{% endif %}">
+          {% if editing_channel and editing_channel.webhook_url_encrypted %}
+          <div class="form-text">已配置地址: {{ editing_channel.webhook_url_masked() }}</div>
+          {% endif %}
+        </div>
+        <div class="col-lg-4">
+          <label class="form-label" for="keyword">消息前缀</label>
+          <input id="keyword" name="keyword" class="form-control" value="{{ editing_channel.keyword if editing_channel else '' }}" placeholder="[生产告警]">
+        </div>
+        <div class="col-lg-4">
+          <label class="form-label" for="mentionMobileList">@手机号</label>
+          <input id="mentionMobileList" name="mention_mobile_list" class="form-control" value="{{ ','.join(editing_channel.mention_mobile_list or []) if editing_channel else '' }}" placeholder="13800000000,13900000000">
+        </div>
+        <div class="col-lg-4">
+          <label class="form-label" for="description">说明</label>
+          <input id="description" name="description" class="form-control" value="{{ editing_channel.description if editing_channel else '' }}" placeholder="生产环境公共告警群">
+        </div>
+        <div class="col-12">
+          <label class="form-label d-block">发送事件</label>
+          <div class="d-flex gap-3 flex-wrap">
+            {% set selected_events = editing_channel.events if editing_channel and editing_channel.events else ['firing', 'resolved'] %}
+            {% for item in event_choices %}
+            <div class="form-check">
+              <input
+                class="form-check-input"
+                type="checkbox"
+                name="events"
+                id="event_{{ item }}"
+                value="{{ item }}"
+                {% if item in selected_events %}checked{% endif %}
+              >
+              <label class="form-check-label" for="event_{{ item }}">{{ item }}</label>
+            </div>
+            {% endfor %}
+          </div>
+        </div>
+        <div class="col-12">
+          <div class="form-check">
+            <input id="channelEnabled" name="enabled" class="form-check-input" type="checkbox" {% if not editing_channel or editing_channel.enabled %}checked{% endif %}>
+            <label class="form-check-label" for="channelEnabled">启用该通知渠道</label>
+          </div>
+        </div>
+        <div class="col-12 d-flex gap-2">
+          <button type="submit" class="btn btn-primary">{% if editing_channel %}保存修改{% else %}创建渠道{% endif %}</button>
+          {% if editing_channel %}
+          <a class="btn btn-outline-secondary" href="{{ url_for('monitor.notifications') }}">取消</a>
+          {% endif %}
+        </div>
+      </div>
+    </form>
+  </div>
+</div>
+
+<div class="card mb-3">
+  <div class="card-header">
+    <h5 class="card-title">
+      <i class="bi bi-diagram-3"></i>
+      通知渠道列表
+    </h5>
+  </div>
+  <div class="card-body p-0">
+    {% if channels %}
+    <div class="table-container">
+      <table class="table mb-0">
+        <thead>
+          <tr>
+            <th>名称</th>
+            <th>类型</th>
+            <th>事件</th>
+            <th>Webhook</th>
+            <th>状态</th>
+            <th>操作</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for item in channels %}
+          <tr>
+            <td>
+              <div class="fw-semibold">{{ item.name }}</div>
+              <div class="small text-muted">{{ item.description or '-' }}</div>
+            </td>
+            <td>{{ item.channel_type }}</td>
+            <td>{{ ', '.join(item.events or []) or 'all' }}</td>
+            <td><code>{{ item.webhook_url_masked() or '-' }}</code></td>
+            <td>
+              {% if item.enabled %}
+              <span class="badge-status healthy">enabled</span>
+              {% else %}
+              <span class="badge-status stopped">disabled</span>
+              {% endif %}
+            </td>
+            <td>
+              <div class="d-flex gap-2 flex-wrap">
+                <a class="btn btn-outline-primary btn-sm" href="{{ url_for('monitor.notifications', edit=item.id) }}">编辑</a>
+                <form method="post" action="{{ url_for('monitor.test_notification_channel', channel_id=item.id) }}">
+                  <input type="hidden" name="next" value="{{ request.full_path if request.query_string else request.path }}">
+                  <button type="submit" class="btn btn-outline-success btn-sm">测试</button>
+                </form>
+                <form method="post" action="{{ url_for('monitor.toggle_notification_channel', channel_id=item.id) }}">
+                  <input type="hidden" name="next" value="{{ request.full_path if request.query_string else request.path }}">
+                  <button type="submit" class="btn btn-outline-secondary btn-sm">{{ '停用' if item.enabled else '启用' }}</button>
+                </form>
+                <form method="post" action="{{ url_for('monitor.delete_notification_channel', channel_id=item.id) }}" onsubmit="return confirm('确认删除通知渠道 {{ item.name }} 吗？');">
+                  <button type="submit" class="btn btn-outline-danger btn-sm">删除</button>
+                </form>
+              </div>
+            </td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+    {% else %}
+    <div class="empty-state">
+      <i class="bi bi-bell-slash"></i>
+      <h4>暂无通知渠道</h4>
+      <p>配置企业微信 webhook 后，触发中的告警就能自动推送。</p>
+    </div>
+    {% endif %}
+  </div>
+</div>
+
+<div class="card">
+  <div class="card-header">
+    <h5 class="card-title">
+      <i class="bi bi-clock-history"></i>
+      最近发送日志
+    </h5>
+  </div>
+  <div class="card-body p-0">
+    {% if recent_logs %}
+    <div class="table-container table-container-sm">
+      <table class="table mb-0">
+        <thead>
+          <tr>
+            <th>时间</th>
+            <th>渠道</th>
+            <th>事件</th>
+            <th>状态</th>
+            <th>返回</th>
+            <th>错误</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for item in recent_logs %}
+          <tr>
+            <td>{{ item.created_at.strftime('%Y-%m-%d %H:%M:%S') if item.created_at else '-' }}</td>
+            <td>{{ item.channel.name if item.channel else '-' }}</td>
+            <td>{{ item.event_type }}</td>
+            <td>
+              {% if item.status == 'success' %}
+              <span class="badge-status healthy">success</span>
+              {% else %}
+              <span class="badge-status unhealthy">failed</span>
+              {% endif %}
+            </td>
+            <td>{{ item.response_code or '-' }}</td>
+            <td class="small text-muted">{{ item.error_message or (item.response_body[:80] if item.response_body else '-') }}</td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+    {% else %}
+    <div class="empty-state">
+      <i class="bi bi-inbox"></i>
+      <h4>暂无发送记录</h4>
+      <p>渠道测试或告警触发后，会在这里看到投递结果。</p>
+    </div>
+    {% endif %}
+  </div>
+</div>
+{% endblock %}

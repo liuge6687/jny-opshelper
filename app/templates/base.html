@@ -54,6 +54,10 @@
             <i class="bi bi-gear"></i>
             <span>服务器管理</span>
           </div>
+          <a class="nav-item" href="{{ url_for('hosts.index') }}">
+            <i class="bi bi-hdd-network"></i>
+            <span>主机管理</span>
+          </a>
           <a class="nav-item" href="{{ url_for('system.filesystem') }}">
             <i class="bi bi-folder"></i>
             <span>文件系统组成</span>
@@ -119,6 +123,23 @@
             <i class="bi bi-play-circle"></i>
             <span>任务中心</span>
           </a>
+        </div>
+
+        <div class="nav-section">
+          <div class="nav-section-title">
+            <i class="bi bi-bell"></i>
+            <span>监控告警</span>
+          </div>
+          <a class="nav-item" href="{{ url_for('monitor.index') }}">
+            <i class="bi bi-speedometer2"></i>
+            <span>系统监控</span>
+          </a>
+          {% if current_user.role == 'admin' %}
+          <a class="nav-item" href="{{ url_for('monitor.notifications') }}">
+            <i class="bi bi-broadcast"></i>
+            <span>通知渠道</span>
+          </a>
+          {% endif %}
         </div>
 
         {% if current_user.role == 'admin' %}

@@ -2,6 +2,7 @@ import os
 from time import perf_counter
 
 from flask import Flask, g, render_template, request
+from sqlalchemy import inspect, text
 
 from .config import config
 from .extensions import db, login_manager, migrate
@@ -36,6 +37,9 @@ RBAC_DEFAULT_PERMISSIONS = {
     'resource.yaml.modify': {'module': 'resource', 'action': 'yaml_modify', 'description': 'Modify YAML'},
     'container.terminal.exec': {'module': 'container', 'action': 'terminal_exec', 'description': 'Access container terminal'},
     'resource.batch.operate': {'module': 'resource', 'action': 'batch_operate', 'description': 'Batch operations'},
+    'host.read': {'module': 'host', 'action': 'read', 'description': 'Read managed hosts'},
+    'host.write': {'module': 'host', 'action': 'write', 'description': 'Create and update managed hosts'},
+    'host.delete': {'module': 'host', 'action': 'delete', 'description': 'Delete managed hosts'},
     'file.read': {'module': 'file', 'action': 'read', 'description': 'Read files and directories'},
     'file.write': {'module': 'file', 'action': 'write', 'description': 'Write files and upload content'},
     'file.delete': {'module': 'file', 'action': 'delete', 'description': 'Delete files and directories'},
@@ -52,13 +56,15 @@ RBAC_ROLE_PERMISSION_MAP = {
         'resource.yaml.modify',
         'container.terminal.exec',
         'resource.batch.operate',
+        'host.read',
+        'host.write',
         'file.read',
         'file.write',
         'job.run',
         'job.schedule',
         'job.read',
     ],
-    'read_only': ['resource.read', 'file.read', 'job.read'],
+    'read_only': ['resource.read', 'host.read', 'file.read', 'job.read'],
 }
 
 LEGACY_TO_RBAC_ROLE_CODE = {
@@ -82,27 +88,35 @@ RBAC_FILE_ACL_SEED = {
 JOB_TEMPLATE_SEED = [
     {
         'code': 'pod_health_scan',
-        'name': 'Pod Health Scan',
-        'description': 'Scan pods and summarize health status',
+        'name': 'Pod 健康巡检',
+        'description': '扫描 Pod 状态并汇总健康结果',
         'required_permission': 'resource.read',
         'handler': 'pod_health_scan',
         'default_params': {'namespace': 'default'},
     },
     {
         'code': 'log_collection',
-        'name': 'Log Collection',
-        'description': 'Collect key logs for troubleshooting',
+        'name': '日志采集',
+        'description': '采集关键日志用于排障分析',
         'required_permission': 'resource.read',
         'handler': 'log_collection',
         'default_params': {'namespace': 'default', 'tail': 200},
     },
     {
         'code': 'configmap_change_preview',
-        'name': 'ConfigMap Change Preview',
-        'description': 'Preview ConfigMap changes before apply',
+        'name': 'ConfigMap 变更预览',
+        'description': '在应用前预览 ConfigMap 变更结果',
         'required_permission': 'resource.yaml.modify',
         'handler': 'configmap_change_preview',
         'default_params': {'namespace': 'default'},
+    },
+    {
+        'code': 'host_connectivity_scan',
+        'name': '主机连通性巡检',
+        'description': '检查已纳管主机的基础连通状态',
+        'required_permission': 'host.read',
+        'handler': 'host_connectivity_scan',
+        'default_params': {'timeout_seconds': 1.5},
     },
 ]
 
@@ -313,6 +327,33 @@ def _ensure_default_job_templates():
         db.session.commit()
 
 
+def _ensure_additive_schema_columns():
+    inspector = inspect(db.engine)
+    table_columns = {table: {col['name'] for col in inspector.get_columns(table)} for table in inspector.get_table_names()}
+    ddl_specs = {
+        'hosts': [
+            ('ssh_password_encrypted', 'TEXT'),
+            ('ssh_private_key_encrypted', 'TEXT'),
+            ('ssh_passphrase_encrypted', 'TEXT'),
+            ('last_check_at', 'DATETIME'),
+            ('last_latency_ms', 'INTEGER'),
+            ('last_error', 'TEXT'),
+        ],
+    }
+
+    for table_name, columns in ddl_specs.items():
+        existing = table_columns.get(table_name)
+        if existing is None:
+            continue
+
+        for column_name, column_sql in columns:
+            if column_name in existing:
+                continue
+            db.session.execute(text(f'ALTER TABLE {table_name} ADD COLUMN {column_name} {column_sql}'))
+
+    db.session.commit()
+
+
 def create_app(test_config=None):
     app = Flask(__name__, instance_relative_config=True)
 
@@ -332,6 +373,7 @@ def create_app(test_config=None):
     from .blueprints.system.routes import bp as system_bp
     from .blueprints.files.routes import bp as files_bp
     from .blueprints.jobs.routes import bp as jobs_bp
+    from .blueprints.hosts.routes import bp as hosts_bp
     from .blueprints.health.routes import bp as health_bp
     from .blueprints.metrics.routes import bp as metrics_bp
     from .blueprints.docker.routes import bp as docker_bp
@@ -345,6 +387,7 @@ def create_app(test_config=None):
     app.register_blueprint(system_bp)
     app.register_blueprint(files_bp)
     app.register_blueprint(jobs_bp)
+    app.register_blueprint(hosts_bp)
     app.register_blueprint(health_bp)
     app.register_blueprint(metrics_bp)
     app.register_blueprint(docker_bp)
@@ -355,6 +398,7 @@ def create_app(test_config=None):
 
     with app.app_context():
         db.create_all()
+        _ensure_additive_schema_columns()
         _ensure_roles_and_permissions()
         _ensure_rbac_core_data()
         _ensure_default_alert_rules(app)

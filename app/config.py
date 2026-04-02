@@ -52,6 +52,7 @@ def _default_directory_health_roots():
 
 class Config:
     SECRET_KEY = os.environ.get('SECRET_KEY', 'dev-secret-key-change-in-production')
+    SECRET_ENCRYPTION_KEY = os.environ.get('SECRET_ENCRYPTION_KEY')
 
     SQLALCHEMY_DATABASE_URI = _build_db_uri()
     SQLALCHEMY_TRACK_MODIFICATIONS = False
@@ -135,6 +136,8 @@ class Config:
     # Cache
     CACHE_TYPE = os.environ.get('CACHE_TYPE', 'simple')
     CACHE_DEFAULT_TIMEOUT = int(os.environ.get('CACHE_DEFAULT_TIMEOUT', 300))
+    WECOM_REQUEST_TIMEOUT = int(os.environ.get('WECOM_REQUEST_TIMEOUT', 5))
+    HOST_CONNECTIVITY_SCAN_MAX_WORKERS = int(os.environ.get('HOST_CONNECTIVITY_SCAN_MAX_WORKERS', 20))
 
 
 class DevelopmentConfig(Config):

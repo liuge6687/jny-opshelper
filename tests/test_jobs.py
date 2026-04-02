@@ -1,5 +1,5 @@
 from app.extensions import db
-from app.models import JobTemplate
+from app.models import Host, JobTemplate
 
 
 def _login(client, username, password):
@@ -17,7 +17,11 @@ def test_job_templates_and_run_success(client, seed_users):
     assert tmpl_response.status_code == 200
     tmpl_payload = tmpl_response.get_json()
     assert tmpl_payload['success'] is True
-    assert any(item['code'] == 'pod_health_scan' for item in tmpl_payload['data'])
+    templates = {item['code']: item for item in tmpl_payload['data']}
+    assert templates['pod_health_scan']['name'] == 'Pod 健康巡检'
+    assert templates['log_collection']['name'] == '日志采集'
+    assert templates['configmap_change_preview']['name'] == 'ConfigMap 变更预览'
+    assert templates['host_connectivity_scan']['name'] == '主机连通性巡检'
 
     run_response = client.post('/jobs/run', json={'template_code': 'pod_health_scan', 'params': {'namespace': 'dev'}})
     assert run_response.status_code == 200
@@ -115,3 +119,123 @@ def test_job_rejects_invalid_server_targets(client, seed_users):
     payload = response.get_json()
     assert payload['success'] is False
     assert payload['error']['code'] == 'JOB_PARAMS_INVALID'
+
+
+class _SocketSuccess:
+    def __enter__(self):
+        return self
+
+    def __exit__(self, exc_type, exc, tb):
+        return False
+
+
+def test_host_connectivity_scan_uses_managed_hosts(client, seed_users, monkeypatch):
+    with client.application.app_context():
+        db.session.add_all(
+            [
+                Host(
+                    name='web-01',
+                    hostname='10.0.0.21',
+                    port=22,
+                    username='root',
+                    auth_type='password',
+                    environment='prod',
+                    status='maintenance',
+                    is_active=True,
+                ),
+                Host(
+                    name='db-01',
+                    hostname='10.0.0.22',
+                    port=22,
+                    username='root',
+                    auth_type='password',
+                    environment='prod',
+                    status='maintenance',
+                    is_active=True,
+                ),
+            ]
+        )
+        db.session.commit()
+
+    def _fake_connect(addr, timeout=0):
+        host, _port = addr
+        if host == '10.0.0.21':
+            return _SocketSuccess()
+        raise OSError('connection refused')
+
+    monkeypatch.setattr('app.utils.job_executor.socket.create_connection', _fake_connect)
+    _login(client, seed_users['operator']['username'], seed_users['operator']['password'])
+
+    response = client.post('/jobs/run', json={'template_code': 'host_connectivity_scan', 'params': {}})
+
+    assert response.status_code == 200
+    payload = response.get_json()
+    assert payload['success'] is True
+    assert payload['data']['template_code'] == 'host_connectivity_scan'
+    assert payload['data']['params']['server_targets'] == ['db-01', 'web-01']
+    assert payload['data']['result_payload']['server_count'] == 2
+    assert payload['data']['result_payload']['reachable_count'] == 1
+    assert payload['data']['result_payload']['unreachable_count'] == 1
+
+    with client.application.app_context():
+        web_host = Host.query.filter_by(name='web-01').first()
+        db_host = Host.query.filter_by(name='db-01').first()
+        assert web_host.status == 'online'
+        assert db_host.status == 'offline'
+        assert web_host.last_check_at is not None
+        assert web_host.last_latency_ms is not None
+        assert web_host.last_error is None
+        assert db_host.last_check_at is not None
+        assert db_host.last_error == 'connection refused'
+
+
+def test_host_connectivity_scan_requires_managed_hosts(client, seed_users):
+    _login(client, seed_users['operator']['username'], seed_users['operator']['password'])
+
+    response = client.post('/jobs/run', json={'template_code': 'host_connectivity_scan', 'params': {}})
+
+    assert response.status_code == 500
+    payload = response.get_json()
+    assert payload['success'] is False
+    assert payload['error']['code'] == 'JOB_EXECUTION_FAILED'
+
+
+def test_host_connectivity_scan_supports_50_managed_hosts(client, seed_users, monkeypatch):
+    with client.application.app_context():
+        hosts = []
+        for index in range(1, 51):
+            hosts.append(
+                Host(
+                    name=f'node-{index:02d}',
+                    hostname=f'10.0.1.{index}',
+                    port=22,
+                    username='root',
+                    auth_type='password',
+                    environment='prod',
+                    status='maintenance',
+                    is_active=True,
+                )
+            )
+        db.session.add_all(hosts)
+        db.session.commit()
+
+    def _fake_connect(addr, timeout=0):
+        return _SocketSuccess()
+
+    monkeypatch.setattr('app.utils.job_executor.socket.create_connection', _fake_connect)
+    _login(client, seed_users['operator']['username'], seed_users['operator']['password'])
+
+    response = client.post('/jobs/run', json={'template_code': 'host_connectivity_scan', 'params': {}})
+
+    assert response.status_code == 200
+    payload = response.get_json()
+    assert payload['success'] is True
+    assert payload['data']['result_payload']['server_count'] == 50
+    assert payload['data']['result_payload']['reachable_count'] == 50
+    assert payload['data']['result_payload']['unreachable_count'] == 0
+    assert payload['data']['result_payload']['worker_count'] >= 1
+    assert len(payload['data']['result_payload']['server_results']) == 50
+
+    with client.application.app_context():
+        assert Host.query.filter_by(status='online', is_active=True).count() == 50
+        assert Host.query.filter(Host.last_check_at.isnot(None)).count() == 50

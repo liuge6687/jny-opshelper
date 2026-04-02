@@ -38,7 +38,7 @@
           rows="4"
           placeholder="支持批量输入，一行一个服务器，或使用逗号分隔&#10;例如：&#10;10.0.0.11&#10;10.0.0.12&#10;web-prod-01"
         ></textarea>
-        <div class="form-text">留空时默认按本机任务执行；填写多个目标后会逐台批量处理并汇总结果。</div>
+        <div class="form-text" id="jobServerTargetsHint">留空时默认按本机任务执行；填写多个目标后会逐台批量处理并汇总结论。</div>
       </div>
     </div>
   </div>
@@ -75,6 +75,7 @@
   const templateSelect = document.getElementById('jobTemplateSelect');
   const namespaceInput = document.getElementById('jobNamespaceInput');
   const serverTargetsInput = document.getElementById('jobServerTargetsInput');
+  const serverTargetsHint = document.getElementById('jobServerTargetsHint');
   const runBtn = document.getElementById('jobRunBtn');
   const historyBody = document.getElementById('jobHistoryBody');
   const jobError = document.getElementById('jobError');
@@ -100,6 +101,15 @@
     jobSuccess.textContent = msg;
   }
 
+  function updateServerTargetHint() {
+    if (!serverTargetsHint) return;
+    if (templateSelect.value === 'host_connectivity_scan') {
+      serverTargetsHint.textContent = '留空时会扫描全部已纳管且启用中的主机；也可以填写主机名称或地址做定向巡检。';
+      return;
+    }
+    serverTargetsHint.textContent = '留空时默认按本机任务执行；填写多个目标后会逐台批量处理并汇总结论。';
+  }
+
   async function loadTemplates() {
     const res = await fetch(tmplEndpoint, { cache: 'no-store' });
     const payload = await res.json();
@@ -113,6 +123,7 @@
       opt.textContent = `${item.name} (${item.code})`;
       templateSelect.appendChild(opt);
     });
+    updateServerTargetHint();
   }
 
   function parseServerTargets(rawValue) {
@@ -185,7 +196,7 @@
         throw new Error(payload?.error?.message || `任务执行失败: ${res.status}`);
       }
       const serverTargets = payload?.data?.params?.server_targets || [];
-      setSuccess(`任务执行成功：Run #${payload.data.id}，已处理 ${serverTargets.length || 1} 台服务器`);
+      setSuccess(`任务执行成功，Run #${payload.data.id}，已处理 ${serverTargets.length || 1} 台服务器`);
       await loadHistory();
     } catch (error) {
       setError(error.message);
@@ -195,6 +206,7 @@
   }
 
   runBtn?.addEventListener('click', runJob);
+  templateSelect?.addEventListener('change', updateServerTargetHint);
 
   (async () => {
     try {

@@ -6,6 +6,7 @@ from sqlalchemy import and_
 
 from ..extensions import db
 from ..models import Alert, AlertRule
+from .notification_service import NotificationService
 
 
 class AlertLevel:
@@ -116,6 +117,8 @@ class AlertService:
 
         if alerts:
             db.session.commit()
+            for alert in alerts:
+                NotificationService.notify_alert_event(alert, 'firing')
         return alerts
 
     @classmethod
@@ -130,6 +133,7 @@ class AlertService:
         namespace: Optional[str] = None,
     ) -> List[Alert]:
         alerts = []
+        resolved_alerts = []
         for rule in rules:
             if rule.metric_type != metric_type:
                 continue
@@ -162,11 +166,19 @@ class AlertService:
                 existing.status = 'resolved'
                 existing.resolved_at = datetime.now(timezone.utc)
                 db.session.add(existing)
+                resolved_alerts.append(existing)
 
         if alerts:
             db.session.commit()
+            for alert in alerts:
+                NotificationService.notify_alert_event(alert, 'firing')
         else:
             db.session.flush()
+
+        if resolved_alerts:
+            db.session.commit()
+            for alert in resolved_alerts:
+                NotificationService.notify_alert_event(alert, 'resolved')
 
         return alerts
 
@@ -201,6 +213,7 @@ class AlertService:
             alert.status = 'resolved'
             alert.resolved_at = datetime.now(timezone.utc)
             db.session.commit()
+            NotificationService.notify_alert_event(alert, 'resolved')
             return True
         return False
 
@@ -212,6 +225,7 @@ class AlertService:
             alert.acknowledged_by = user_id
             alert.acknowledged_at = datetime.now(timezone.utc)
             db.session.commit()
+            NotificationService.notify_alert_event(alert, 'acknowledged')
             return True
         return False
 

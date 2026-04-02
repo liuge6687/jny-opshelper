@@ -40,6 +40,7 @@ class Role(db.Model):
         'admin': {
             'k8s': ['read', 'write', 'delete'],
             'docker': ['read', 'write', 'delete'],
+            'host': ['read', 'write', 'delete'],
             'system': ['read', 'write'],
             'alert': ['read', 'config'],
             'audit': ['read'],
@@ -49,6 +50,7 @@ class Role(db.Model):
         'operator': {
             'k8s': ['read', 'write'],
             'docker': ['read', 'write'],
+            'host': ['read', 'write'],
             'system': ['read'],
             'alert': ['read'],
             'audit': [],
@@ -58,6 +60,7 @@ class Role(db.Model):
         'viewer': {
             'k8s': ['read'],
             'docker': ['read'],
+            'host': ['read'],
             'system': ['read'],
             'alert': ['read'],
             'audit': [],
@@ -448,6 +451,195 @@ class JobSchedule(db.Model):
             'next_run_at': self.next_run_at.isoformat() if self.next_run_at else None,
             'params': self.params or {},
             'is_active': self.is_active,
+            'created_at': self.created_at.isoformat() if self.created_at else None,
+        }
+
+
+class Host(db.Model):
+    __tablename__ = 'hosts'
+
+    id = db.Column(db.Integer, primary_key=True)
+    name = db.Column(db.String(128), nullable=False, unique=True, index=True)
+    hostname = db.Column(db.String(255), nullable=False, index=True)
+    port = db.Column(db.Integer, default=22, nullable=False)
+    username = db.Column(db.String(64), nullable=True)
+    auth_type = db.Column(db.String(32), default='password', nullable=False)
+    ssh_password_encrypted = db.Column(db.Text, nullable=True)
+    ssh_private_key_encrypted = db.Column(db.Text, nullable=True)
+    ssh_passphrase_encrypted = db.Column(db.Text, nullable=True)
+    environment = db.Column(db.String(32), default='prod', nullable=False, index=True)
+    tags = db.Column(db.String(255), nullable=True)
+    description = db.Column(db.String(255), nullable=True)
+    status = db.Column(db.String(16), default='online', nullable=False, index=True)
+    last_check_at = db.Column(db.DateTime, nullable=True, index=True)
+    last_latency_ms = db.Column(db.Integer, nullable=True)
+    last_error = db.Column(db.Text, nullable=True)
+    is_active = db.Column(db.Boolean, default=True, nullable=False, index=True)
+    created_at = db.Column(db.DateTime, default=utcnow, index=True)
+    updated_at = db.Column(db.DateTime, default=utcnow, onupdate=utcnow)
+
+    @property
+    def ssh_password(self):
+        from .utils.secret_store import decrypt_text
+
+        return decrypt_text(self.ssh_password_encrypted)
+
+    @ssh_password.setter
+    def ssh_password(self, value):
+        from .utils.secret_store import encrypt_text
+
+        self.ssh_password_encrypted = encrypt_text(value)
+
+    @property
+    def ssh_private_key(self):
+        from .utils.secret_store import decrypt_text
+
+        return decrypt_text(self.ssh_private_key_encrypted)
+
+    @ssh_private_key.setter
+    def ssh_private_key(self, value):
+        from .utils.secret_store import encrypt_text
+
+        self.ssh_private_key_encrypted = encrypt_text(value)
+
+    @property
+    def ssh_passphrase(self):
+        from .utils.secret_store import decrypt_text
+
+        return decrypt_text(self.ssh_passphrase_encrypted)
+
+    @ssh_passphrase.setter
+    def ssh_passphrase(self, value):
+        from .utils.secret_store import encrypt_text
+
+        self.ssh_passphrase_encrypted = encrypt_text(value)
+
+    @property
+    def has_password(self):
+        return bool(self.ssh_password_encrypted)
+
+    @property
+    def has_private_key(self):
+        return bool(self.ssh_private_key_encrypted)
+
+    @property
+    def has_passphrase(self):
+        return bool(self.ssh_passphrase_encrypted)
+
+    def to_dict(self):
+        return {
+            'id': self.id,
+            'name': self.name,
+            'hostname': self.hostname,
+            'port': self.port,
+            'username': self.username,
+            'auth_type': self.auth_type,
+            'environment': self.environment,
+            'tags': self.tags,
+            'description': self.description,
+            'status': self.status,
+            'last_check_at': self.last_check_at.isoformat() if self.last_check_at else None,
+            'last_latency_ms': self.last_latency_ms,
+            'last_error': self.last_error,
+            'is_active': self.is_active,
+            'has_password': self.has_password,
+            'has_private_key': self.has_private_key,
+            'created_at': self.created_at.isoformat() if self.created_at else None,
+            'updated_at': self.updated_at.isoformat() if self.updated_at else None,
+        }
+
+
+class NotificationChannel(db.Model):
+    __tablename__ = 'notification_channels'
+
+    id = db.Column(db.Integer, primary_key=True)
+    name = db.Column(db.String(128), nullable=False, unique=True, index=True)
+    channel_type = db.Column(db.String(32), nullable=False, index=True)
+    webhook_url_encrypted = db.Column(db.Text, nullable=True)
+    events = db.Column(db.JSON, default=list)
+    keyword = db.Column(db.String(64), nullable=True)
+    mention_mobile_list = db.Column(db.JSON, default=list)
+    description = db.Column(db.String(255), nullable=True)
+    enabled = db.Column(db.Boolean, default=True, nullable=False, index=True)
+    created_at = db.Column(db.DateTime, default=utcnow, index=True)
+    updated_at = db.Column(db.DateTime, default=utcnow, onupdate=utcnow)
+
+    @property
+    def webhook_url(self):
+        from .utils.secret_store import decrypt_text
+
+        return decrypt_text(self.webhook_url_encrypted)
+
+    @webhook_url.setter
+    def webhook_url(self, value):
+        from .utils.secret_store import encrypt_text
+
+        self.webhook_url_encrypted = encrypt_text(value)
+
+    def webhook_url_masked(self):
+        from .utils.secret_store import mask_secret
+
+        raw = self.webhook_url
+        return mask_secret(raw)
+
+    def supports_event(self, event_type):
+        if not self.enabled:
+            return False
+        configured = list(self.events or [])
+        if not configured:
+            return True
+        return event_type in configured
+
+    def to_dict(self, include_secret=False):
+        data = {
+            'id': self.id,
+            'name': self.name,
+            'channel_type': self.channel_type,
+            'events': list(self.events or []),
+            'keyword': self.keyword,
+            'mention_mobile_list': list(self.mention_mobile_list or []),
+            'description': self.description,
+            'enabled': self.enabled,
+            'created_at': self.created_at.isoformat() if self.created_at else None,
+            'updated_at': self.updated_at.isoformat() if self.updated_at else None,
+            'webhook_url_masked': self.webhook_url_masked() if self.webhook_url_encrypted else '',
+        }
+        if include_secret:
+            data['webhook_url'] = self.webhook_url
+        return data
+
+
+class NotificationLog(db.Model):
+    __tablename__ = 'notification_logs'
+
+    id = db.Column(db.Integer, primary_key=True)
+    channel_id = db.Column(db.Integer, db.ForeignKey('notification_channels.id', ondelete='CASCADE'), nullable=False, index=True)
+    alert_id = db.Column(db.Integer, db.ForeignKey('alerts.id', ondelete='SET NULL'), nullable=True, index=True)
+    event_type = db.Column(db.String(32), nullable=False, index=True)
+    status = db.Column(db.String(16), nullable=False, index=True)
+    request_payload = db.Column(db.JSON, default=dict)
+    response_code = db.Column(db.Integer, nullable=True)
+    response_body = db.Column(db.Text, nullable=True)
+    error_message = db.Column(db.Text, nullable=True)
+    created_at = db.Column(db.DateTime, default=utcnow, index=True)
+
+    channel = db.relationship(
+        'NotificationChannel',
+        backref=db.backref('logs', lazy=True, cascade='all, delete-orphan', passive_deletes=True),
+    )
+    alert = db.relationship('Alert', backref=db.backref('notification_logs', lazy=True, passive_deletes=True))
+
+    def to_dict(self):
+        return {
+            'id': self.id,
+            'channel_id': self.channel_id,
+            'channel_name': self.channel.name if self.channel else None,
+            'alert_id': self.alert_id,
+            'event_type': self.event_type,
+            'status': self.status,
+            'response_code': self.response_code,
+            'response_body': self.response_body,
+            'error_message': self.error_message,
             'created_at': self.created_at.isoformat() if self.created_at else None,
         }
 

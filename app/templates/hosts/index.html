@@ -1,0 +1,295 @@
+{% extends "base.html" %}
+{% block content %}
+<div class="page-header">
+  <div>
+    <h2 class="page-title">
+      <i class="bi bi-hdd-network"></i>
+      主机管理
+    </h2>
+    <div class="page-breadcrumb">
+      <a href="{{ url_for('dashboard.index') }}">首页</a>
+      <span>/</span>
+      <span>主机资产</span>
+    </div>
+  </div>
+</div>
+
+<div class="row-cards mb-4">
+  <div class="stat-card">
+    <div class="stat-icon primary"><i class="bi bi-hdd-stack"></i></div>
+    <div class="stat-info">
+      <h4>主机总数</h4>
+      <div class="stat-value">{{ stats.total }}</div>
+    </div>
+  </div>
+  <div class="stat-card">
+    <div class="stat-icon success"><i class="bi bi-check2-circle"></i></div>
+    <div class="stat-info">
+      <h4>启用中</h4>
+      <div class="stat-value">{{ stats.active }}</div>
+    </div>
+  </div>
+  <div class="stat-card">
+    <div class="stat-icon info"><i class="bi bi-wifi"></i></div>
+    <div class="stat-info">
+      <h4>在线</h4>
+      <div class="stat-value">{{ stats.online }}</div>
+    </div>
+  </div>
+  <div class="stat-card">
+    <div class="stat-icon warning"><i class="bi bi-tools"></i></div>
+    <div class="stat-info">
+      <h4>维护中</h4>
+      <div class="stat-value">{{ stats.maintenance }}</div>
+    </div>
+  </div>
+</div>
+
+<div class="card mb-3">
+  <div class="card-header">
+    <h5 class="card-title">
+      <i class="bi bi-funnel"></i>
+      筛选主机
+    </h5>
+  </div>
+  <div class="card-body">
+    <form method="get" action="{{ url_for('hosts.index') }}">
+      <div class="row g-3">
+        <div class="col-lg-4">
+          <label class="form-label" for="keyword">关键字</label>
+          <input id="keyword" name="keyword" class="form-control" value="{{ keyword }}" placeholder="名称、地址、标签、说明">
+        </div>
+        <div class="col-lg-3">
+          <label class="form-label" for="environment">环境</label>
+          <select id="environment" name="environment" class="form-select">
+            <option value="">全部环境</option>
+            {% for item in env_choices %}
+            <option value="{{ item }}" {% if environment == item %}selected{% endif %}>{{ item }}</option>
+            {% endfor %}
+          </select>
+        </div>
+        <div class="col-lg-3">
+          <label class="form-label" for="status">状态</label>
+          <select id="status" name="status" class="form-select">
+            <option value="">全部状态</option>
+            {% for item in status_choices %}
+            <option value="{{ item }}" {% if status == item %}selected{% endif %}>{{ item }}</option>
+            {% endfor %}
+            <option value="disabled" {% if status == 'disabled' %}selected{% endif %}>disabled</option>
+          </select>
+        </div>
+        <div class="col-lg-2 d-grid">
+          <label class="form-label">&nbsp;</label>
+          <button type="submit" class="btn btn-primary">查询</button>
+        </div>
+      </div>
+    </form>
+  </div>
+</div>
+
+{% if current_user.has_rbac_permission('host.write') %}
+<div class="card mb-3">
+  <div class="card-header">
+    <h5 class="card-title">
+      <i class="bi bi-pencil-square"></i>
+      {% if editing_host %}编辑主机{% else %}新增主机{% endif %}
+    </h5>
+    {% if editing_host %}
+    <a class="btn btn-outline-secondary btn-sm" href="{{ url_for('hosts.index') }}">切换为新增</a>
+    {% endif %}
+  </div>
+  <div class="card-body">
+    <form method="post" action="{% if editing_host %}{{ url_for('hosts.update', host_id=editing_host.id) }}{% else %}{{ url_for('hosts.create') }}{% endif %}">
+      <input type="hidden" name="next" value="{{ request.full_path if request.query_string else request.path }}">
+      <div class="row g-3">
+        <div class="col-lg-4">
+          <label class="form-label" for="name">主机名称</label>
+          <input id="name" name="name" class="form-control" required value="{{ editing_host.name if editing_host else '' }}" placeholder="vm-10-0-0-10">
+        </div>
+        <div class="col-lg-4">
+          <label class="form-label" for="hostname">主机地址</label>
+          <input id="hostname" name="hostname" class="form-control" required value="{{ editing_host.hostname if editing_host else '' }}" placeholder="10.0.0.10 或 host.example.com">
+        </div>
+        <div class="col-lg-2">
+          <label class="form-label" for="port">端口</label>
+          <input id="port" name="port" type="number" min="1" max="65535" class="form-control" value="{{ editing_host.port if editing_host else 22 }}">
+        </div>
+        <div class="col-lg-2">
+          <label class="form-label" for="username">登录用户</label>
+          <input id="username" name="username" class="form-control" value="{{ editing_host.username if editing_host else '' }}" placeholder="root">
+        </div>
+
+        <div class="col-lg-3">
+          <label class="form-label" for="environmentForm">环境</label>
+          <select id="environmentForm" name="environment" class="form-select">
+            {% for item in env_choices %}
+            <option value="{{ item }}" {% if (editing_host.environment if editing_host else 'prod') == item %}selected{% endif %}>{{ item }}</option>
+            {% endfor %}
+          </select>
+        </div>
+        <div class="col-lg-3">
+          <label class="form-label" for="statusForm">状态</label>
+          <select id="statusForm" name="status" class="form-select">
+            {% for item in status_choices %}
+            <option value="{{ item }}" {% if (editing_host.status if editing_host else 'online') == item %}selected{% endif %}>{{ item }}</option>
+            {% endfor %}
+          </select>
+        </div>
+        <div class="col-lg-3">
+          <label class="form-label" for="authType">认证方式</label>
+          <select id="authType" name="auth_type" class="form-select">
+            {% for item in auth_choices %}
+            <option value="{{ item }}" {% if (editing_host.auth_type if editing_host else 'password') == item %}selected{% endif %}>{{ item }}</option>
+            {% endfor %}
+          </select>
+        </div>
+        <div class="col-lg-3">
+          <label class="form-label" for="tags">标签</label>
+          <input id="tags" name="tags" class="form-control" value="{{ editing_host.tags if editing_host else '' }}" placeholder="prod,vm,linux">
+        </div>
+
+        <div class="col-lg-4">
+          <label class="form-label" for="sshPassword">SSH 密码</label>
+          <input id="sshPassword" name="ssh_password" type="password" class="form-control" placeholder="{% if editing_host and editing_host.has_password %}留空表示保留现有密码{% else %}输入 SSH 密码{% endif %}">
+          {% if editing_host and editing_host.has_password %}
+          <div class="form-text">已保存 SSH 密码。</div>
+          {% endif %}
+        </div>
+        <div class="col-lg-4">
+          <label class="form-label" for="sshPassphrase">私钥口令</label>
+          <input id="sshPassphrase" name="ssh_passphrase" type="password" class="form-control" placeholder="{% if editing_host and editing_host.ssh_passphrase_encrypted %}留空表示保留现有口令{% else %}如私钥有口令则填写{% endif %}">
+        </div>
+        <div class="col-lg-4 d-flex align-items-end">
+          <div class="form-check mb-2">
+            <input id="isActive" name="is_active" class="form-check-input" type="checkbox" {% if not editing_host or editing_host.is_active %}checked{% endif %}>
+            <label class="form-check-label" for="isActive">启用此主机</label>
+          </div>
+        </div>
+
+        <div class="col-12">
+          <label class="form-label" for="sshPrivateKey">SSH 私钥</label>
+          <textarea
+            id="sshPrivateKey"
+            name="ssh_private_key"
+            class="form-control"
+            rows="5"
+            placeholder="{% if editing_host and editing_host.has_private_key %}留空表示保留现有私钥{% else %}粘贴 OpenSSH 或 PEM 格式私钥{% endif %}"
+          ></textarea>
+          {% if editing_host and editing_host.has_private_key %}
+          <div class="form-text">已保存 SSH 私钥。</div>
+          {% else %}
+          <div class="form-text">推荐优先使用密钥登录。密码和私钥都会加密存储。</div>
+          {% endif %}
+        </div>
+
+        <div class="col-lg-9">
+          <label class="form-label" for="description">说明</label>
+          <input id="description" name="description" class="form-control" value="{{ editing_host.description if editing_host else '' }}" placeholder="业务入口机、测试虚拟机、跳板后方节点等">
+        </div>
+
+        <div class="col-12 d-flex gap-2">
+          <button type="submit" class="btn btn-primary">{% if editing_host %}保存修改{% else %}创建主机{% endif %}</button>
+          {% if editing_host %}
+          <a class="btn btn-outline-secondary" href="{{ url_for('hosts.index') }}">取消</a>
+          {% endif %}
+        </div>
+      </div>
+    </form>
+  </div>
+</div>
+{% endif %}
+
+<div class="card">
+  <div class="card-header">
+    <h5 class="card-title">
+      <i class="bi bi-table"></i>
+      主机列表
+    </h5>
+  </div>
+  <div class="card-body p-0">
+    {% if items %}
+    <div class="table-container">
+      <table class="table mb-0">
+        <thead>
+          <tr>
+            <th>名称</th>
+            <th>地址</th>
+            <th>环境</th>
+            <th>状态</th>
+            <th>SSH</th>
+            <th>最近检测</th>
+            <th>更新时间</th>
+            <th>操作</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for item in items %}
+          <tr>
+            <td>
+              <div class="fw-semibold">{{ item.name }}</div>
+              {% if item.description %}
+              <div class="text-muted small">{{ item.description }}</div>
+              {% endif %}
+            </td>
+            <td><code>{{ item.hostname }}:{{ item.port }}</code></td>
+            <td><span class="badge text-bg-light">{{ item.environment }}</span></td>
+            <td>
+              {% if not item.is_active %}
+              <span class="badge-status stopped">disabled</span>
+              {% elif item.status == 'online' %}
+              <span class="badge-status healthy">online</span>
+              {% elif item.status == 'maintenance' %}
+              <span class="badge-status pending">maintenance</span>
+              {% else %}
+              <span class="badge-status unhealthy">offline</span>
+              {% endif %}
+              {% if item.last_error %}
+              <div class="small text-muted mt-1">{{ item.last_error[:60] }}</div>
+              {% endif %}
+            </td>
+            <td>
+              <div>{{ item.username or '-' }} / {{ item.auth_type }}</div>
+              <div class="small text-muted">
+                {% if item.has_private_key %}已存私钥{% elif item.has_password %}已存密码{% else %}未配置凭据{% endif %}
+              </div>
+            </td>
+            <td>
+              <div>{{ item.last_check_at.strftime('%Y-%m-%d %H:%M:%S') if item.last_check_at else '-' }}</div>
+              <div class="small text-muted">{% if item.last_latency_ms is not none %}{{ item.last_latency_ms }} ms{% else %}-{% endif %}</div>
+            </td>
+            <td>{{ item.updated_at.strftime('%Y-%m-%d %H:%M:%S') if item.updated_at else '-' }}</td>
+            <td>
+              <div class="d-flex gap-2 flex-wrap">
+                {% if current_user.has_rbac_permission('host.write') %}
+                <a class="btn btn-outline-primary btn-sm" href="{{ url_for('hosts.index', edit=item.id) }}">编辑</a>
+                <form method="post" action="{{ url_for('hosts.test_ssh', host_id=item.id) }}">
+                  <input type="hidden" name="next" value="{{ request.full_path if request.query_string else request.path }}">
+                  <button type="submit" class="btn btn-outline-success btn-sm">测试 SSH</button>
+                </form>
+                <form method="post" action="{{ url_for('hosts.toggle_active', host_id=item.id) }}">
+                  <input type="hidden" name="next" value="{{ request.full_path if request.query_string else request.path }}">
+                  <button type="submit" class="btn btn-outline-secondary btn-sm">{{ '停用' if item.is_active else '启用' }}</button>
+                </form>
+                {% endif %}
+                {% if current_user.has_rbac_permission('host.delete') %}
+                <form method="post" action="{{ url_for('hosts.delete', host_id=item.id) }}" onsubmit="return confirm('确认删除主机 {{ item.name }} 吗？');">
+                  <button type="submit" class="btn btn-outline-danger btn-sm">删除</button>
+                </form>
+                {% endif %}
+              </div>
+            </td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+    {% else %}
+    <div class="empty-state">
+      <i class="bi bi-hdd-network"></i>
+      <h4>暂无主机资产</h4>
+      <p>先录入主机并配置 SSH 凭据，再测试连接或执行巡检。</p>
+    </div>
+    {% endif %}
+  </div>
+</div>
+{% endblock %}
