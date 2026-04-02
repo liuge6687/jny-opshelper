@@ -1,8 +1,15 @@
 import json
+import sqlite3
+import uuid
+from pathlib import Path
+import shutil
 
+from app import create_app
 from app.extensions import db
 from app.models import Alert, AlertRule, Host, NotificationChannel, NotificationLog
 from app.utils.alert_service import AlertService
+from app.utils.notification_service import NotificationService
+from sqlalchemy import inspect
 
 
 def _login(client, username, password):
@@ -187,3 +194,125 @@ def test_notification_page_requires_admin(client, seed_users):
     response = client.get('/monitor/notifications')
 
     assert response.status_code == 403
+
+
+def test_legacy_notification_schema_is_upgraded():
+    workdir = Path('instance') / f'legacy-notify-{uuid.uuid4().hex}'
+    workdir.mkdir(parents=True, exist_ok=True)
+    db_path = (workdir / 'legacy-notify.db').resolve()
+    conn = sqlite3.connect(db_path)
+    try:
+        conn.execute(
+            """
+            CREATE TABLE notification_channels (
+                id INTEGER PRIMARY KEY,
+                name VARCHAR(128) NOT NULL,
+                channel_type VARCHAR(32) NOT NULL
+            )
+            """
+        )
+        conn.execute(
+            """
+            CREATE TABLE notification_logs (
+                id INTEGER PRIMARY KEY,
+                channel_id INTEGER NOT NULL,
+                event_type VARCHAR(32) NOT NULL,
+                status VARCHAR(16) NOT NULL
+            )
+            """
+        )
+        conn.execute(
+            """
+            CREATE TABLE alert_rules (
+                id INTEGER PRIMARY KEY,
+                name VARCHAR(128) NOT NULL,
+                description VARCHAR(256),
+                metric_type VARCHAR(32) NOT NULL,
+                target VARCHAR(128),
+                operator VARCHAR(8) NOT NULL,
+                threshold FLOAT NOT NULL,
+                duration INTEGER,
+                level VARCHAR(16) NOT NULL,
+                level_value INTEGER,
+                enabled BOOLEAN
+            )
+            """
+        )
+        conn.commit()
+    finally:
+        conn.close()
+
+    try:
+        app = create_app(
+            {
+                'TESTING': True,
+                'SQLALCHEMY_DATABASE_URI': f"sqlite:///{db_path.as_posix()}",
+                'SECRET_KEY': 'legacy-secret',
+                'SECRET_ENCRYPTION_KEY': 'legacy-encryption-key',
+            }
+        )
+
+        with app.app_context():
+            inspector = inspect(db.engine)
+            channel_columns = {col['name'] for col in inspector.get_columns('notification_channels')}
+            log_columns = {col['name'] for col in inspector.get_columns('notification_logs')}
+            rule_columns = {col['name'] for col in inspector.get_columns('alert_rules')}
+    finally:
+        shutil.rmtree(workdir, ignore_errors=True)
+
+    assert 'webhook_url_encrypted' in channel_columns
+    assert 'events' in channel_columns
+    assert 'mention_mobile_list' in channel_columns
+    assert 'error_message' in log_columns
+    assert 'request_payload' in log_columns
+    assert 'notify_channels' in rule_columns
+
+
+def test_notification_key_mismatch_does_not_raise():
+    workdir = Path('instance') / f'notification-key-mismatch-{uuid.uuid4().hex}'
+    workdir.mkdir(parents=True, exist_ok=True)
+    db_path = (workdir / 'notification-key-mismatch.db').resolve()
+    db_uri = f"sqlite:///{db_path.as_posix()}"
+
+    try:
+        app_one = create_app(
+            {
+                'TESTING': True,
+                'SQLALCHEMY_DATABASE_URI': db_uri,
+                'SECRET_KEY': 'app-secret',
+                'SECRET_ENCRYPTION_KEY': 'key-one',
+            }
+        )
+        with app_one.app_context():
+            channel = NotificationChannel(
+                name='wecom-key-a',
+                channel_type='wecom_webhook',
+                events=['test'],
+                enabled=True,
+            )
+            channel.webhook_url = 'https://qyapi.weixin.qq.com/cgi-bin/webhook/send?key=test-key'
+            db.session.add(channel)
+            db.session.commit()
+            channel_id = channel.id
+
+        app_two = create_app(
+            {
+                'TESTING': True,
+                'SQLALCHEMY_DATABASE_URI': db_uri,
+                'SECRET_KEY': 'app-secret',
+                'SECRET_ENCRYPTION_KEY': 'key-two',
+            }
+        )
+        with app_two.app_context():
+            channel = db.session.get(NotificationChannel, channel_id)
+
+            assert channel is not None
+            assert channel.webhook_url_masked() == '[encrypted-unavailable]'
+            assert NotificationService.send_test_message(channel_id) is False
+
+            log = NotificationLog.query.filter_by(channel_id=channel_id).order_by(NotificationLog.id.desc()).first()
+            assert log is not None
+            assert log.status == 'failed'
+            assert 'different key' in log.error_message
+    finally:
+        shutil.rmtree(workdir, ignore_errors=True)

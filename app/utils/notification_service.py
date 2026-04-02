@@ -107,7 +107,17 @@ class NotificationService:
 
     @classmethod
     def _post_wecom_webhook(cls, channel: NotificationChannel, payload, alert, event_type: str) -> bool:
-        webhook_url = channel.webhook_url
+        try:
+            webhook_url = channel.webhook_url
+        except ValueError as exc:
+            return cls._log_result(
+                channel=channel,
+                alert=alert,
+                event_type=event_type,
+                status='failed',
+                request_payload=payload,
+                error_message=str(exc),
+            )
         if not webhook_url:
             return cls._log_result(
                 channel=channel,

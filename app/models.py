@@ -579,7 +579,10 @@ class NotificationChannel(db.Model):
     def webhook_url_masked(self):
         from .utils.secret_store import mask_secret
 
-        raw = self.webhook_url
+        try:
+            raw = self.webhook_url
+        except ValueError:
+            return '[encrypted-unavailable]'
         return mask_secret(raw)
 
     def supports_event(self, event_type):
@@ -605,7 +608,11 @@ class NotificationChannel(db.Model):
             'webhook_url_masked': self.webhook_url_masked() if self.webhook_url_encrypted else '',
         }
         if include_secret:
-            data['webhook_url'] = self.webhook_url
+            try:
+                data['webhook_url'] = self.webhook_url
+            except ValueError:
+                data['webhook_url'] = ''
+                data['webhook_url_error'] = 'encrypted-unavailable'
         return data
 
 

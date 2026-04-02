@@ -339,6 +339,29 @@ def _ensure_additive_schema_columns():
             ('last_latency_ms', 'INTEGER'),
             ('last_error', 'TEXT'),
         ],
+        'notification_channels': [
+            ('webhook_url_encrypted', 'TEXT'),
+            ('events', 'JSON'),
+            ('keyword', 'VARCHAR(64)'),
+            ('mention_mobile_list', 'JSON'),
+            ('description', 'VARCHAR(255)'),
+            ('enabled', 'BOOLEAN NOT NULL DEFAULT 1'),
+            ('created_at', 'DATETIME'),
+            ('updated_at', 'DATETIME'),
+        ],
+        'notification_logs': [
+            ('alert_id', 'INTEGER'),
+            ('request_payload', 'JSON'),
+            ('response_code', 'INTEGER'),
+            ('response_body', 'TEXT'),
+            ('error_message', 'TEXT'),
+            ('created_at', 'DATETIME'),
+        ],
+        'alert_rules': [
+            ('notify_channels', 'JSON'),
+            ('created_at', 'DATETIME'),
+            ('updated_at', 'DATETIME'),
+        ],
     }
 
     for table_name, columns in ddl_specs.items():
