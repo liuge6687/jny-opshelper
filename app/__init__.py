@@ -17,6 +17,7 @@ from .models import (
     User,
     UserRole,
 )
+from .utils.host_monitor_scheduler import start_host_monitor_scheduler
 
 
 DEFAULT_ROLES = {
@@ -465,5 +466,7 @@ def create_app(test_config=None):
     @app.errorhandler(500)
     def server_error(_):
         return render_template('errors/500.html'), 500
+
+    start_host_monitor_scheduler(app)
 
     return app

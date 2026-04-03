@@ -1,15 +1,28 @@
+from datetime import datetime, timezone
 from urllib.parse import urlparse
+from zoneinfo import ZoneInfo
 
 from flask import flash, jsonify, redirect, render_template, request, url_for
 from flask_login import current_user, login_required
 
 from . import bp
 from ...extensions import db
-from ...models import Host, NotificationChannel, NotificationLog
+from ...models import Host, NotificationChannel, NotificationLog, serialize_utc_datetime
 from ...utils import ssh_client
 from ...utils.alert_service import AlertService
+from ...utils.host_monitor_scheduler import (
+    get_host_poller_interval_options,
+    get_host_poller_settings,
+    save_host_poller_settings,
+    trigger_host_monitor_cycle_async,
+)
 from ...utils.metrics import get_metrics
-from ...utils.monitor_service import get_alert_overview, get_recent_history, record_system_snapshot
+from ...utils.monitor_service import (
+    get_alert_overview,
+    get_recent_history,
+    record_host_snapshot,
+    record_system_snapshot,
+)
 from ...utils.notification_service import NotificationService
 from ...utils.security import rbac_required, role_required
 
@@ -23,6 +36,25 @@ def _safe_next(default_endpoint='monitor.notifications'):
     if parsed.scheme or parsed.netloc or not candidate.startswith('/'):
         return url_for(default_endpoint)
     return candidate
+
+
+def _display_timezone():
+    return ZoneInfo('Asia/Shanghai')
+
+
+def _format_display_datetime(value):
+    if not value:
+        return '-'
+    if isinstance(value, str):
+        try:
+            value = datetime.fromisoformat(value.replace('Z', '+00:00'))
+        except ValueError:
+            return value
+    if not isinstance(value, datetime):
+        return str(value)
+    if value.tzinfo is None:
+        value = value.replace(tzinfo=timezone.utc)
+    return value.astimezone(_display_timezone()).strftime('%Y-%m-%d %H:%M:%S %Z')
 
 
 def _parse_notification_form():
@@ -59,7 +91,13 @@ def _parse_notification_form():
 @bp.route('/')
 @login_required
 def index():
-    return render_template('monitor/metrics.html')
+    host_poller_settings = get_host_poller_settings()
+    host_poller_settings['last_run_at_display'] = _format_display_datetime(host_poller_settings.get('last_run_at'))
+    return render_template(
+        'monitor/metrics.html',
+        host_poller_settings=host_poller_settings,
+        host_poller_interval_options=get_host_poller_interval_options(),
+    )
 
 
 @bp.route('/api')
@@ -99,7 +137,7 @@ def api_hosts():
                     'environment': item.environment,
                     'status': item.status,
                     'is_active': item.is_active,
-                    'last_check_at': item.last_check_at.isoformat() if item.last_check_at else None,
+                    'last_check_at': serialize_utc_datetime(item.last_check_at),
                     'last_latency_ms': item.last_latency_ms,
                 }
                 for item in rows
@@ -129,8 +167,38 @@ def api_host_metrics(host_id):
         return jsonify({'error': 'host_disabled'}), 400
 
     payload = ssh_client.get_linux_host_metrics(item)
+    record_host_snapshot(item, payload)
     status = 200 if payload.get('ok') else 502
     return jsonify({'host': item.to_dict(), **payload}), status
+
+
+@bp.route('/poller/update', methods=['POST'])
+@login_required
+@role_required('admin')
+def update_host_poller():
+    next_url = _safe_next(default_endpoint='monitor.index')
+    enabled = (request.form.get('enabled') or '').strip().lower() in {'1', 'true', 'on', 'yes'}
+    interval_seconds = request.form.get('interval_seconds', type=int) or 300
+    settings = save_host_poller_settings(enabled=enabled, interval_seconds=interval_seconds)
+    flash(
+        f'Host poller updated: {"enabled" if settings["enabled"] else "disabled"}, '
+        f'interval={settings["interval_seconds"]}s',
+        'success',
+    )
+    return redirect(next_url)
+
+
+@bp.route('/poller/run', methods=['POST'])
+@login_required
+@role_required('admin')
+def run_host_poller_now():
+    next_url = _safe_next(default_endpoint='monitor.index')
+    started = trigger_host_monitor_cycle_async()
+    if started:
+        flash('Host poller started in background. Refresh this page in a few seconds to see the result.', 'success')
+    else:
+        flash('Host poller is already running. Please wait for the current cycle to finish.', 'warning')
+    return redirect(next_url)
 
 
 @bp.route('/notifications')

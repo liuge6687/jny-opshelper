@@ -12,6 +12,12 @@
       <span>主机资产</span>
     </div>
   </div>
+  {% if current_user.has_rbac_permission('host.write') %}
+  <button class="btn btn-primary" type="button" data-bs-toggle="modal" data-bs-target="#createHostModal">
+    <i class="bi bi-plus-circle me-1"></i>
+    新建主机
+  </button>
+  {% endif %}
 </div>
 
 <div class="row-cards mb-4">
@@ -56,7 +62,7 @@
     <form method="get" action="{{ url_for('hosts.index') }}">
       <div class="row g-3">
         <div class="col-lg-4">
-          <label class="form-label" for="keyword">关键字</label>
+          <label class="form-label" for="keyword">关键词</label>
           <input id="keyword" name="keyword" class="form-control" value="{{ keyword }}" placeholder="名称、地址、标签、说明">
         </div>
         <div class="col-lg-3">
@@ -88,18 +94,124 @@
 </div>
 
 {% if current_user.has_rbac_permission('host.write') %}
+<div class="modal fade" id="createHostModal" tabindex="-1" aria-hidden="true">
+  <div class="modal-dialog modal-xl modal-dialog-scrollable">
+    <div class="modal-content">
+      <form method="post" action="{{ url_for('hosts.create') }}">
+        <input type="hidden" name="next" value="{{ request.full_path if request.query_string else request.path }}">
+        <div class="modal-header">
+          <h5 class="modal-title">
+            <i class="bi bi-plus-circle me-1"></i>
+            新建主机
+          </h5>
+          <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+        </div>
+        <div class="modal-body">
+          <div class="row g-3">
+            <div class="col-lg-4">
+              <label class="form-label" for="createName">主机名称</label>
+              <input id="createName" name="name" class="form-control" required placeholder="vm-10-0-0-10">
+            </div>
+            <div class="col-lg-4">
+              <label class="form-label" for="createHostname">主机地址</label>
+              <input id="createHostname" name="hostname" class="form-control" required placeholder="10.0.0.10 或 host.example.com">
+            </div>
+            <div class="col-lg-2">
+              <label class="form-label" for="createPort">端口</label>
+              <input id="createPort" name="port" type="number" min="1" max="65535" class="form-control" value="22">
+            </div>
+            <div class="col-lg-2">
+              <label class="form-label" for="createUsername">登录用户</label>
+              <input id="createUsername" name="username" class="form-control" placeholder="root">
+            </div>
+
+            <div class="col-lg-3">
+              <label class="form-label" for="createEnvironment">环境</label>
+              <select id="createEnvironment" name="environment" class="form-select">
+                {% for item in env_choices %}
+                <option value="{{ item }}" {% if item == 'prod' %}selected{% endif %}>{{ item }}</option>
+                {% endfor %}
+              </select>
+            </div>
+            <div class="col-lg-3">
+              <label class="form-label" for="createStatus">状态</label>
+              <select id="createStatus" name="status" class="form-select">
+                {% for item in status_choices %}
+                <option value="{{ item }}" {% if item == 'online' %}selected{% endif %}>{{ item }}</option>
+                {% endfor %}
+              </select>
+            </div>
+            <div class="col-lg-3">
+              <label class="form-label" for="createAuthType">认证方式</label>
+              <select id="createAuthType" name="auth_type" class="form-select">
+                {% for item in auth_choices %}
+                <option value="{{ item }}" {% if item == 'password' %}selected{% endif %}>{{ item }}</option>
+                {% endfor %}
+              </select>
+            </div>
+            <div class="col-lg-3">
+              <label class="form-label" for="createTags">标签</label>
+              <input id="createTags" name="tags" class="form-control" placeholder="prod,vm,linux">
+            </div>
+
+            <div class="col-lg-4">
+              <label class="form-label" for="createSshPassword">SSH 密码</label>
+              <input id="createSshPassword" name="ssh_password" type="password" class="form-control" placeholder="输入 SSH 密码">
+            </div>
+            <div class="col-lg-4">
+              <label class="form-label" for="createSshPassphrase">私钥口令</label>
+              <input id="createSshPassphrase" name="ssh_passphrase" type="password" class="form-control" placeholder="如私钥有口令则填写">
+            </div>
+            <div class="col-lg-4 d-flex align-items-end">
+              <div class="form-check mb-2">
+                <input id="createIsActive" name="is_active" class="form-check-input" type="checkbox" checked>
+                <label class="form-check-label" for="createIsActive">启用此主机</label>
+              </div>
+            </div>
+
+            <div class="col-12">
+              <label class="form-label" for="createSshPrivateKey">SSH 私钥</label>
+              <textarea
+                id="createSshPrivateKey"
+                name="ssh_private_key"
+                class="form-control"
+                rows="5"
+                placeholder="粘贴 OpenSSH 或 PEM 格式私钥"
+              ></textarea>
+              <div class="form-text">推荐优先使用密钥登录。密码和私钥都会加密存储。</div>
+            </div>
+
+            <div class="col-12">
+              <label class="form-label" for="createDescription">说明</label>
+              <input id="createDescription" name="description" class="form-control" placeholder="业务入口机、测试虚拟机、跳板后方节点等">
+            </div>
+          </div>
+        </div>
+        <div class="modal-footer">
+          <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">取消</button>
+          <button type="submit" class="btn btn-primary">创建主机</button>
+        </div>
+      </form>
+    </div>
+  </div>
+</div>
+
+{% if editing_host %}
 <div class="card mb-3">
   <div class="card-header">
     <h5 class="card-title">
       <i class="bi bi-pencil-square"></i>
-      {% if editing_host %}编辑主机{% else %}新增主机{% endif %}
+      编辑主机
     </h5>
-    {% if editing_host %}
-    <a class="btn btn-outline-secondary btn-sm" href="{{ url_for('hosts.index') }}">切换为新增</a>
-    {% endif %}
+    <div class="d-flex gap-2">
+      <button class="btn btn-outline-primary btn-sm" type="button" data-bs-toggle="modal" data-bs-target="#createHostModal">
+        新建主机
+      </button>
+      <a class="btn btn-outline-secondary btn-sm" href="{{ url_for('hosts.index') }}">取消编辑</a>
+    </div>
   </div>
   <div class="card-body">
-    <form method="post" action="{% if editing_host %}{{ url_for('hosts.update', host_id=editing_host.id) }}{% else %}{{ url_for('hosts.create') }}{% endif %}">
+    <form method="post" action="{{ url_for('hosts.update', host_id=editing_host.id) }}">
       <input type="hidden" name="next" value="{{ request.full_path if request.query_string else request.path }}">
       <div class="row g-3">
         <div class="col-lg-4">
@@ -188,15 +300,14 @@
         </div>
 
         <div class="col-12 d-flex gap-2">
-          <button type="submit" class="btn btn-primary">{% if editing_host %}保存修改{% else %}创建主机{% endif %}</button>
-          {% if editing_host %}
+          <button type="submit" class="btn btn-primary">保存修改</button>
           <a class="btn btn-outline-secondary" href="{{ url_for('hosts.index') }}">取消</a>
-          {% endif %}
         </div>
       </div>
     </form>
   </div>
 </div>
+{% endif %}
 {% endif %}
 
 <div class="card">

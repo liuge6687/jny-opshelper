@@ -3,16 +3,32 @@ services:
     build:
       context: .
       dockerfile: Dockerfile
+      args:
+        PIP_INDEX_URL: ${PIP_INDEX_URL:-https://pypi.org/simple}
+        PIP_DEFAULT_TIMEOUT: ${PIP_DEFAULT_TIMEOUT:-120}
     container_name: opshelper
     restart: unless-stopped
     ports:
       - "5000:5000"
     environment:
+      TZ: "Asia/Shanghai"
+      FLASK_ENV: "production"
       SECRET_KEY: "change-this-secret-key"
       SECRET_ENCRYPTION_KEY: "change-this-encryption-key"
       JWT_SECRET_KEY: "change-this-jwt-key"
       FILE_BROWSER_ROOT: "/mnt/shared"
+      GUNICORN_WORKERS: "1"
+      GUNICORN_THREADS: "4"
+      GUNICORN_TIMEOUT: "120"
       HOST_CONNECTIVITY_SCAN_MAX_WORKERS: "20"
+      HOST_METRICS_POLLER_ENABLED: "true"
+      HOST_METRICS_POLLER_INTERVAL_SECONDS: "300"
+      HOST_METRICS_POLLER_SCHEDULER_ENABLED: "true"
+      HOST_METRICS_POLLER_SSH_TIMEOUT: "5"
+      HOST_METRICS_POLLER_MAX_WORKERS: "10"
+      WECOM_REQUEST_TIMEOUT: "5"
+      DEFAULT_MEMORY_THRESHOLD: "90"
+      ALERT_DURATION_THRESHOLD: "180"
     volumes:
       - ./instance:/app/instance
       - ./shared:/mnt/shared

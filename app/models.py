@@ -9,6 +9,14 @@ def utcnow():
     return datetime.now(timezone.utc)
 
 
+def serialize_utc_datetime(value):
+    if value is None:
+        return None
+    if value.tzinfo is None:
+        value = value.replace(tzinfo=timezone.utc)
+    return value.isoformat()
+
+
 LEGACY_TO_RBAC_ROLE_CODE = {
     'admin': 'super_admin',
     'operator': 'ops_engineer',
@@ -538,14 +546,14 @@ class Host(db.Model):
             'tags': self.tags,
             'description': self.description,
             'status': self.status,
-            'last_check_at': self.last_check_at.isoformat() if self.last_check_at else None,
+            'last_check_at': serialize_utc_datetime(self.last_check_at),
             'last_latency_ms': self.last_latency_ms,
             'last_error': self.last_error,
             'is_active': self.is_active,
             'has_password': self.has_password,
             'has_private_key': self.has_private_key,
-            'created_at': self.created_at.isoformat() if self.created_at else None,
-            'updated_at': self.updated_at.isoformat() if self.updated_at else None,
+            'created_at': serialize_utc_datetime(self.created_at),
+            'updated_at': serialize_utc_datetime(self.updated_at),
         }
 
 

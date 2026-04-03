@@ -17,6 +17,15 @@ let nextTimer = null;
 let managedHosts = [];
 let selectedManagedHostId = null;
 
+function escapeHtml(value) {
+  return String(value ?? '')
+    .replaceAll('&', '&amp;')
+    .replaceAll('<', '&lt;')
+    .replaceAll('>', '&gt;')
+    .replaceAll('"', '&quot;')
+    .replaceAll("'", '&#39;');
+}
+
 function formatBytes(bytes) {
   if (!bytes || bytes <= 0) return '0 B';
   const units = ['B', 'KB', 'MB', 'GB', 'TB'];
@@ -204,16 +213,32 @@ function renderAlerts(payload) {
   const listEl = document.getElementById('active-alerts');
   if (!listEl) return;
   if (!active.length) {
-    listEl.textContent = '暂无活跃告警';
+    listEl.innerHTML = '<div class="monitor-empty-note">暂无活跃告警</div>';
     return;
   }
 
   listEl.innerHTML = active.slice(0, 6).map((item) => {
     const level = item.level || 'info';
-    const title = item.title || 'Alert';
-    const value = item.metric_value != null ? ` (${item.metric_value})` : '';
+    const title = escapeHtml(item.title || 'Alert');
+    const target = escapeHtml(item.target || 'system');
+    const status = escapeHtml(item.status || '-');
+    const value = item.metric_value != null ? Number(item.metric_value).toFixed(1) : '-';
+    const firedAt = escapeHtml(formatDateTime(item.fired_at));
     const badgeType = level === 'critical' ? 'danger' : level === 'warning' ? 'warning' : 'info';
-    return `<div class="mb-1"><span class="badge text-bg-${badgeType}">${level}</span> ${title}${value}</div>`;
+    return `
+      <div class="monitor-alert-item is-${escapeHtml(level)}">
+        <div class="monitor-alert-main">
+          <div class="monitor-alert-title">${title}</div>
+          <span class="badge text-bg-${badgeType}">${escapeHtml(level)}</span>
+        </div>
+        <div class="monitor-alert-meta">
+          <span>目标 ${target}</span>
+          <span>状态 ${status}</span>
+          <span>指标值 ${value}</span>
+          <span>触发于 ${firedAt}</span>
+        </div>
+      </div>
+    `;
   }).join('');
 }
 
@@ -287,12 +312,16 @@ function renderManagedHostDetail(item) {
   const latencyText = item.last_latency_ms != null ? `${item.last_latency_ms} ms` : '-';
 
   const nameEl = document.getElementById('managedHostName');
+  const envEl = document.getElementById('managedHostEnvironment');
   const statusEl = document.getElementById('managedHostStatus');
   const addressEl = document.getElementById('managedHostAddress');
   const checkedAtEl = document.getElementById('managedHostCheckedAt');
+  const tagsEl = document.getElementById('managedHostTags');
+  const descriptionEl = document.getElementById('managedHostDescription');
   const errorEl = document.getElementById('managedHostError');
 
   if (nameEl) nameEl.textContent = item.name || '-';
+  if (envEl) envEl.textContent = item.environment ? `环境: ${item.environment}` : '环境: -';
   if (statusEl) {
     const badgeClass = !item.is_active
       ? 'stopped'
@@ -308,6 +337,8 @@ function renderManagedHostDetail(item) {
     addressEl.textContent = `${item.hostname || '-'}:${item.port || '-'}${remoteName}`;
   }
   if (checkedAtEl) checkedAtEl.textContent = formatDateTime(item.last_check_at);
+  if (tagsEl) tagsEl.textContent = item.tags || '-';
+  if (descriptionEl) descriptionEl.textContent = item.description || '-';
   if (errorEl) errorEl.textContent = item.last_error || '-';
 }
 
@@ -490,6 +521,7 @@ function bindActions() {
 
 function startMonitorLoop() {
   if (!window.APP_METRICS_ENDPOINT) return;
+  initCharts();
   bindActions();
   fetchHistory().finally(() => {
     fetchManagedHosts().finally(() => {

@@ -14,150 +14,301 @@
   </div>
 </div>
 
-<div class="d-flex justify-content-between align-items-center mb-3">
-  <div>
-    <span id="monitorStatusBadge" class="badge text-bg-secondary">数据状态: 初始化中</span>
-    <small class="text-muted ms-2" id="monitorLastUpdate">最后更新时间: --</small>
+<section class="monitor-shell">
+  <div class="monitor-toolbar">
+    <div class="monitor-hero-title">
+      <span id="monitorStatusBadge" class="badge text-bg-secondary">数据状态: 初始化中</span>
+      <small class="text-muted" id="monitorLastUpdate">最后更新时间: --</small>
+    </div>
+    <div class="monitor-toolbar-actions">
+      {% if current_user.role == 'admin' %}
+      <a class="btn btn-sm btn-outline-secondary" href="{{ url_for('monitor.notifications') }}">
+        <i class="bi bi-broadcast me-1"></i>通知渠道
+      </a>
+      {% endif %}
+      <button class="btn btn-sm btn-primary" id="manualRefreshBtn" type="button">
+        <i class="bi bi-arrow-clockwise me-1"></i>立即刷新
+      </button>
+    </div>
   </div>
-  <div class="d-flex gap-2">
-    {% if current_user.role == 'admin' %}
-    <a class="btn btn-sm btn-outline-secondary" href="{{ url_for('monitor.notifications') }}">通知渠道</a>
-    {% endif %}
-    <button class="btn btn-sm btn-outline-primary" id="manualRefreshBtn" type="button">手动刷新</button>
-  </div>
-</div>
 
-<div id="metricsErrorBanner" class="alert alert-warning d-none" role="alert">
-  监控数据刷新异常，系统将自动重试。
-</div>
+  <div id="metricsErrorBanner" class="alert alert-warning d-none" role="alert">
+    监控数据刷新异常，系统将自动重试。
+  </div>
 
-<div class="row g-3 mb-3">
-  <div class="col-md-3">
-    <div class="card p-3">
-      <div class="d-flex justify-content-between"><span>本机 CPU</span><strong><span id="cpu">-</span>%</strong></div>
-      <div class="progress mt-2" style="height: 8px;"><div id="cpu-gauge" class="progress-bar" style="width: 0%"></div></div>
-    </div>
-  </div>
-  <div class="col-md-3">
-    <div class="card p-3">
-      <div class="d-flex justify-content-between"><span>本机内存</span><strong><span id="mem">-</span>%</strong></div>
-      <div class="progress mt-2" style="height: 8px;"><div id="mem-gauge" class="progress-bar bg-success" style="width: 0%"></div></div>
-    </div>
-  </div>
-  <div class="col-md-3">
-    <div class="card p-3">
-      <div class="d-flex justify-content-between"><span>本机磁盘</span><strong><span id="disk">-</span>%</strong></div>
-      <div class="progress mt-2" style="height: 8px;"><div id="disk-gauge" class="progress-bar bg-warning" style="width: 0%"></div></div>
-    </div>
-  </div>
-  <div class="col-md-3">
-    <div class="card p-3">
-      <div class="d-flex justify-content-between"><span>本机网络速率</span><strong id="net">-</strong></div>
-      <small class="text-muted">发送 / 接收 每秒</small>
-    </div>
-  </div>
-</div>
-
-<div class="row g-3 mb-3">
-  <div class="col-lg-4">
-    <div class="card p-3 h-100">
-      <div class="d-flex justify-content-between align-items-center mb-3">
-        <h6 class="mb-0">远程主机选择</h6>
-        <select id="managedHostSelect" class="form-select form-select-sm" style="max-width: 220px;">
-          <option value="">加载中...</option>
-        </select>
+  {% if current_user.role == 'admin' %}
+  {% set last_summary = host_poller_settings.last_summary or {} %}
+  <div class="monitor-poller-card card">
+    <div class="monitor-section-head">
+      <div>
+        <h6 class="monitor-section-title">主机定时巡检</h6>
+        <p class="monitor-section-subtitle">后台按设定间隔拉取所有启用主机的 CPU、内存、磁盘指标，并驱动告警通知。</p>
       </div>
-      <div id="managedHostEmpty" class="small text-muted">暂无已纳管主机。</div>
-      <div id="managedHostPanel" class="d-none">
-        <div class="small text-muted mb-1">主机名称</div>
-        <div class="fw-semibold mb-2" id="managedHostName">-</div>
-        <div class="small text-muted mb-1">地址</div>
-        <div class="mb-2" id="managedHostAddress">-</div>
-        <div class="small text-muted mb-1">状态</div>
-        <div class="mb-2" id="managedHostStatus">-</div>
-        <div class="small text-muted mb-1">最后检测</div>
-        <div class="mb-2" id="managedHostCheckedAt">-</div>
-        <div class="small text-muted mb-1">最近错误</div>
-        <div class="small" id="managedHostError">-</div>
+      <div class="monitor-poller-stats">
+        <span class="monitor-pill {{ 'is-success' if host_poller_settings.enabled else 'is-muted' }}">
+          {{ '已启用' if host_poller_settings.enabled else '已停用' }}
+        </span>
+        <span class="monitor-pill is-neutral">间隔 {{ (host_poller_settings.interval_seconds // 60) if host_poller_settings.interval_seconds else 0 }} 分钟</span>
+        <span class="monitor-pill is-neutral">最近完成 {{ host_poller_settings.last_run_at_display or '-' }}</span>
       </div>
     </div>
-  </div>
-  <div class="col-lg-8">
-    <div class="card p-3">
-      <div class="d-flex justify-content-between align-items-center mb-3">
-        <h6 class="mb-0">远程主机资源指标</h6>
-        <small class="text-muted" id="remoteMetricsCheckedAt">最后采集: --</small>
+    <div class="monitor-poller-body">
+      <div class="monitor-mini-stats">
+        <div class="monitor-mini-stat">
+          <span class="monitor-mini-label">巡检主机</span>
+          <strong class="monitor-mini-value">{{ last_summary.get('total_hosts', 0) }}</strong>
+        </div>
+        <div class="monitor-mini-stat">
+          <span class="monitor-mini-label">成功</span>
+          <strong class="monitor-mini-value text-success">{{ last_summary.get('success_hosts', 0) }}</strong>
+        </div>
+        <div class="monitor-mini-stat">
+          <span class="monitor-mini-label">失败</span>
+          <strong class="monitor-mini-value text-danger">{{ last_summary.get('failed_hosts', 0) }}</strong>
+        </div>
+        <div class="monitor-mini-stat">
+          <span class="monitor-mini-label">耗时</span>
+          <strong class="monitor-mini-value">{{ ((last_summary.get('duration_ms', 0) or 0) / 1000) | round(1) }}s</strong>
+        </div>
       </div>
-      <div id="remoteMetricsError" class="alert alert-warning d-none mb-3" role="alert"></div>
-      <div class="row g-3">
-        <div class="col-md-4">
-          <div class="card p-3">
-            <div class="d-flex justify-content-between"><span>远程 CPU</span><strong><span id="remoteCpu">-</span>%</strong></div>
-            <div class="progress mt-2" style="height: 8px;"><div id="remote-cpu-gauge" class="progress-bar" style="width: 0%"></div></div>
+      <div class="monitor-poller-actions">
+        <form method="post" action="{{ url_for('monitor.update_host_poller') }}" class="monitor-inline-form">
+          <input type="hidden" name="next" value="{{ request.full_path if request.query_string else request.path }}">
+          <select name="interval_seconds" class="form-select form-select-sm">
+            {% for seconds in host_poller_interval_options %}
+            <option value="{{ seconds }}" {% if seconds == host_poller_settings.interval_seconds %}selected{% endif %}>{{ seconds // 60 }} 分钟</option>
+            {% endfor %}
+          </select>
+          <div class="form-check form-switch m-0">
+            <input class="form-check-input" type="checkbox" role="switch" id="pollerEnabled" name="enabled" {% if host_poller_settings.enabled %}checked{% endif %}>
+            <label class="form-check-label small" for="pollerEnabled">启用巡检</label>
+          </div>
+          <button class="btn btn-sm btn-outline-primary" type="submit">保存设置</button>
+        </form>
+        <form method="post" action="{{ url_for('monitor.run_host_poller_now') }}">
+          <input type="hidden" name="next" value="{{ request.full_path if request.query_string else request.path }}">
+          <button class="btn btn-sm btn-primary" type="submit">立即巡检一次</button>
+        </form>
+      </div>
+    </div>
+  </div>
+  {% endif %}
+
+  <div class="row g-3 mb-3">
+    <div class="col-md-6 col-xl-3">
+      <div class="monitor-metric-card card">
+        <div class="monitor-metric-icon is-primary"><i class="bi bi-cpu"></i></div>
+        <div class="monitor-metric-body">
+          <div class="monitor-metric-label">本机 CPU</div>
+          <div class="monitor-metric-value"><span id="cpu">-</span><small>%</small></div>
+          <div class="progress mt-2" style="height: 8px;"><div id="cpu-gauge" class="progress-bar" style="width: 0%"></div></div>
+        </div>
+      </div>
+    </div>
+    <div class="col-md-6 col-xl-3">
+      <div class="monitor-metric-card card">
+        <div class="monitor-metric-icon is-success"><i class="bi bi-memory"></i></div>
+        <div class="monitor-metric-body">
+          <div class="monitor-metric-label">本机内存</div>
+          <div class="monitor-metric-value"><span id="mem">-</span><small>%</small></div>
+          <div class="progress mt-2" style="height: 8px;"><div id="mem-gauge" class="progress-bar bg-success" style="width: 0%"></div></div>
+        </div>
+      </div>
+    </div>
+    <div class="col-md-6 col-xl-3">
+      <div class="monitor-metric-card card">
+        <div class="monitor-metric-icon is-warning"><i class="bi bi-device-hdd"></i></div>
+        <div class="monitor-metric-body">
+          <div class="monitor-metric-label">本机磁盘</div>
+          <div class="monitor-metric-value"><span id="disk">-</span><small>%</small></div>
+          <div class="progress mt-2" style="height: 8px;"><div id="disk-gauge" class="progress-bar bg-warning" style="width: 0%"></div></div>
+        </div>
+      </div>
+    </div>
+    <div class="col-md-6 col-xl-3">
+      <div class="monitor-metric-card card">
+        <div class="monitor-metric-icon is-info"><i class="bi bi-activity"></i></div>
+        <div class="monitor-metric-body">
+          <div class="monitor-metric-label">网络速率</div>
+          <div class="monitor-metric-inline" id="net">-</div>
+          <small class="text-muted">发送 / 接收 每秒</small>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="row g-3 mb-3">
+    <div class="col-lg-4">
+      <div class="card h-100">
+        <div class="monitor-section-head">
+          <div>
+            <h6 class="monitor-section-title">远程主机</h6>
+            <p class="monitor-section-subtitle">选中主机后查看最近状态、错误和当前资源指标。</p>
+          </div>
+          <select id="managedHostSelect" class="form-select form-select-sm monitor-host-select">
+            <option value="">加载中...</option>
+          </select>
+        </div>
+        <div class="card-body">
+          <div id="managedHostEmpty" class="monitor-empty-note">暂无已纳管主机。</div>
+          <div id="managedHostPanel" class="d-none">
+            <div class="monitor-host-name-row">
+              <div>
+                <div class="monitor-host-name" id="managedHostName">-</div>
+                <div class="monitor-host-env text-muted small" id="managedHostEnvironment">-</div>
+              </div>
+              <div id="managedHostStatus">-</div>
+            </div>
+            <div class="monitor-detail-grid">
+              <div class="monitor-detail-item">
+                <span class="monitor-detail-label">地址</span>
+                <strong id="managedHostAddress">-</strong>
+              </div>
+              <div class="monitor-detail-item">
+                <span class="monitor-detail-label">最后检测</span>
+                <strong id="managedHostCheckedAt">-</strong>
+              </div>
+              <div class="monitor-detail-item">
+                <span class="monitor-detail-label">标签</span>
+                <strong id="managedHostTags">-</strong>
+              </div>
+              <div class="monitor-detail-item">
+                <span class="monitor-detail-label">备注</span>
+                <strong id="managedHostDescription">-</strong>
+              </div>
+            </div>
+            <div class="monitor-error-box">
+              <span class="monitor-detail-label">最近错误</span>
+              <div id="managedHostError">-</div>
+            </div>
           </div>
         </div>
-        <div class="col-md-4">
-          <div class="card p-3">
-            <div class="d-flex justify-content-between"><span>远程内存</span><strong><span id="remoteMem">-</span>%</strong></div>
-            <div class="progress mt-2" style="height: 8px;"><div id="remote-mem-gauge" class="progress-bar bg-success" style="width: 0%"></div></div>
-            <small class="text-muted" id="remoteMemDetail">-</small>
+      </div>
+    </div>
+    <div class="col-lg-8">
+      <div class="card h-100">
+        <div class="monitor-section-head">
+          <div>
+            <h6 class="monitor-section-title">远程资源指标</h6>
+            <p class="monitor-section-subtitle">当前展示所选主机的最新 CPU、内存、磁盘使用率和容量明细。</p>
           </div>
+          <small class="text-muted" id="remoteMetricsCheckedAt">最后采集: --</small>
         </div>
-        <div class="col-md-4">
-          <div class="card p-3">
-            <div class="d-flex justify-content-between"><span>远程磁盘</span><strong><span id="remoteDisk">-</span>%</strong></div>
-            <div class="progress mt-2" style="height: 8px;"><div id="remote-disk-gauge" class="progress-bar bg-warning" style="width: 0%"></div></div>
-            <small class="text-muted" id="remoteDiskDetail">-</small>
+        <div class="card-body">
+          <div id="remoteMetricsError" class="alert alert-warning d-none mb-3" role="alert"></div>
+          <div class="row g-3">
+            <div class="col-md-4">
+              <div class="monitor-metric-card card">
+                <div class="monitor-metric-icon is-primary"><i class="bi bi-cpu"></i></div>
+                <div class="monitor-metric-body">
+                  <div class="monitor-metric-label">远程 CPU</div>
+                  <div class="monitor-metric-value"><span id="remoteCpu">-</span><small>%</small></div>
+                  <div class="progress mt-2" style="height: 8px;"><div id="remote-cpu-gauge" class="progress-bar" style="width: 0%"></div></div>
+                </div>
+              </div>
+            </div>
+            <div class="col-md-4">
+              <div class="monitor-metric-card card">
+                <div class="monitor-metric-icon is-success"><i class="bi bi-memory"></i></div>
+                <div class="monitor-metric-body">
+                  <div class="monitor-metric-label">远程内存</div>
+                  <div class="monitor-metric-value"><span id="remoteMem">-</span><small>%</small></div>
+                  <div class="progress mt-2" style="height: 8px;"><div id="remote-mem-gauge" class="progress-bar bg-success" style="width: 0%"></div></div>
+                  <small class="text-muted" id="remoteMemDetail">-</small>
+                </div>
+              </div>
+            </div>
+            <div class="col-md-4">
+              <div class="monitor-metric-card card">
+                <div class="monitor-metric-icon is-warning"><i class="bi bi-device-hdd"></i></div>
+                <div class="monitor-metric-body">
+                  <div class="monitor-metric-label">远程磁盘</div>
+                  <div class="monitor-metric-value"><span id="remoteDisk">-</span><small>%</small></div>
+                  <div class="progress mt-2" style="height: 8px;"><div id="remote-disk-gauge" class="progress-bar bg-warning" style="width: 0%"></div></div>
+                  <small class="text-muted" id="remoteDiskDetail">-</small>
+                </div>
+              </div>
+            </div>
           </div>
         </div>
       </div>
     </div>
   </div>
-</div>
 
-<div class="row g-3 mb-3">
-  <div class="col-lg-12">
-    <div class="card p-3">
-      <h6 class="mb-3">主机概览</h6>
-      <div class="row g-3">
-        <div class="col-md-3 col-6">
-          <div class="small text-muted">总主机数</div>
-          <div class="fw-semibold" id="managedHostTotal">0</div>
+  <div class="card mb-3">
+    <div class="monitor-section-head">
+      <div>
+        <h6 class="monitor-section-title">主机概览</h6>
+        <p class="monitor-section-subtitle">纳管主机在线状态会随着巡检和手动采集自动更新。</p>
+      </div>
+    </div>
+    <div class="card-body">
+      <div class="monitor-mini-stats">
+        <div class="monitor-mini-stat">
+          <span class="monitor-mini-label">总主机数</span>
+          <strong class="monitor-mini-value" id="managedHostTotal">0</strong>
         </div>
-        <div class="col-md-3 col-6">
-          <div class="small text-muted">启用中</div>
-          <div class="fw-semibold" id="managedHostActive">0</div>
+        <div class="monitor-mini-stat">
+          <span class="monitor-mini-label">启用主机</span>
+          <strong class="monitor-mini-value" id="managedHostActive">0</strong>
         </div>
-        <div class="col-md-3 col-6">
-          <div class="small text-muted">在线</div>
-          <div class="fw-semibold text-success" id="managedHostOnline">0</div>
+        <div class="monitor-mini-stat">
+          <span class="monitor-mini-label">在线</span>
+          <strong class="monitor-mini-value text-success" id="managedHostOnline">0</strong>
         </div>
-        <div class="col-md-3 col-6">
-          <div class="small text-muted">离线</div>
-          <div class="fw-semibold text-danger" id="managedHostOffline">0</div>
+        <div class="monitor-mini-stat">
+          <span class="monitor-mini-label">离线</span>
+          <strong class="monitor-mini-value text-danger" id="managedHostOffline">0</strong>
         </div>
       </div>
-      <div class="mt-3 small text-muted" id="managedHostSummaryText">尚未获取主机状态。</div>
+      <div class="monitor-summary-line text-muted small" id="managedHostSummaryText">尚未获取主机状态。</div>
     </div>
   </div>
-</div>
 
-<div class="row g-3">
-  <div class="col-md-4">
-    <div class="card p-3">
-      <h6 class="mb-3">告警状态</h6>
-      <div class="mb-2">触发中: <strong id="alert-firing">0</strong></div>
-      <div class="mb-2">已确认: <strong id="alert-ack">0</strong></div>
-      <div class="mb-2">今日告警: <strong id="alert-today">0</strong></div>
+  <div class="row g-3">
+    <div class="col-lg-4">
+      <div class="card h-100">
+        <div class="monitor-section-head">
+          <div>
+            <h6 class="monitor-section-title">告警状态</h6>
+            <p class="monitor-section-subtitle">聚合查看当前正在触发、已确认和今日新增的告警数量。</p>
+          </div>
+        </div>
+        <div class="card-body">
+          <div class="monitor-mini-stats monitor-mini-stats-compact">
+            <div class="monitor-mini-stat">
+              <span class="monitor-mini-label">触发中</span>
+              <strong class="monitor-mini-value" id="alert-firing">0</strong>
+            </div>
+            <div class="monitor-mini-stat">
+              <span class="monitor-mini-label">已确认</span>
+              <strong class="monitor-mini-value" id="alert-ack">0</strong>
+            </div>
+            <div class="monitor-mini-stat">
+              <span class="monitor-mini-label">今日告警</span>
+              <strong class="monitor-mini-value" id="alert-today">0</strong>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+    <div class="col-lg-8">
+      <div class="card h-100">
+        <div class="monitor-section-head">
+          <div>
+            <h6 class="monitor-section-title">活跃告警列表</h6>
+            <p class="monitor-section-subtitle">优先关注 critical 和 warning，定位目标主机与当前状态。</p>
+          </div>
+        </div>
+        <div class="card-body">
+          <div id="active-alerts" class="monitor-alert-list">
+            <div class="monitor-empty-note">暂无活跃告警</div>
+          </div>
+        </div>
+      </div>
     </div>
   </div>
-  <div class="col-md-8">
-    <div class="card p-3">
-      <h6 class="mb-3">活跃告警列表</h6>
-      <div id="active-alerts" class="small text-muted">暂无活跃告警</div>
-    </div>
-  </div>
-</div>
+</section>
 
 <script>
   window.APP_METRICS_ENDPOINT = '/monitor/api';
